@@ -162,13 +162,18 @@ html,body{overflow-y:auto !important; overflow-x:hidden !important; height:auto 
 <script>
 'use strict';
 
-const GROQ_KEY   = (() => {
-  let k = localStorage.getItem('GROQ_KEY');
-  if (!k) { k = prompt('Enter your Groq API key (get one free at console.groq.com):') || ''; if (k) localStorage.setItem('GROQ_KEY', k); }
-  return k;
-})();
-const GROQ_URL   = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_IS_LOCAL = location.protocol === 'file:';
+const GROQ_URL   = GROQ_IS_LOCAL ? 'https://api.groq.com/openai/v1/chat/completions' : '/api/groq';
 const GROQ_MODEL = 'llama-3.1-8b-instant';
+function groqHeaders() {
+  const h = {'Content-Type':'application/json'};
+  if (GROQ_IS_LOCAL) {
+    let k = localStorage.getItem('GROQ_KEY');
+    if (!k) { k = prompt('Enter your Groq API key (local dev only):') || ''; if (k) localStorage.setItem('GROQ_KEY', k); }
+    h['Authorization'] = `Bearer ${k}`;
+  }
+  return h;
+}
 
 /* ── NAVIGATION ── */
 function openBrainSim() {
@@ -628,7 +633,7 @@ async function fetchAIThought(){
   dot.classList.add('active'); stEl.textContent='GROQ AI — GENERATING...';
   const ctx2=`Organism #${orgData.id} Gen ${orgData.generation} | Hue:${TR.hue.toFixed(0)}° Speed:${(TR.speed*100).toFixed(0)}% Aggression:${(TR.aggression*100).toFixed(0)}% Size:${(TR.size*100).toFixed(0)}% | Battery:${(S.battery*100).toFixed(0)}% Energy:${(S.vitals.energy*100).toFixed(0)}% | Kills:${orgData.kills} Offspring:${orgData.offspring}`;
   try{
-    const res=await fetch(GROQ_URL,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${GROQ_KEY}`},body:JSON.stringify({model:GROQ_MODEL,max_tokens:55,temperature:0.9,messages:[{role:'system',content:'You are a digital organism in GENESIS. Generate ONE brief internal thought (10-22 words) using precise biological/biochemical terminology. Output ONLY the thought text.'},{role:'user',content:`State: ${ctx2}. Generate your internal thought.`}]})});
+    const res=await fetch(GROQ_URL,{method:'POST',headers:groqHeaders(),body:JSON.stringify({model:GROQ_MODEL,max_tokens:55,temperature:0.9,messages:[{role:'system',content:'You are a digital organism in GENESIS. Generate ONE brief internal thought (10-22 words) using precise biological/biochemical terminology. Output ONLY the thought text.'},{role:'user',content:`State: ${ctx2}. Generate your internal thought.`}]})});
     const data=await res.json();
     dot.classList.remove('active');
     if(res.ok && data.choices && data.choices[0]){

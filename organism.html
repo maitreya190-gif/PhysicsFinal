@@ -288,13 +288,18 @@ body::before{content:'';position:fixed;inset:0;
 'use strict';
 
 // ─── CONFIG ─────────────────────────────────────────────────────────────────
-const GROQ_KEY = (() => {
-  let k = localStorage.getItem('GROQ_KEY');
-  if (!k) { k = prompt('Enter your Groq API key (get one free at console.groq.com):') || ''; if (k) localStorage.setItem('GROQ_KEY', k); }
-  return k;
-})();
-const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_IS_LOCAL = location.protocol === 'file:';
+const GROQ_URL   = GROQ_IS_LOCAL ? 'https://api.groq.com/openai/v1/chat/completions' : '/api/groq';
 const GROQ_MODEL = 'llama-3.1-8b-instant';
+function groqHeaders() {
+  const h = {'Content-Type':'application/json'};
+  if (GROQ_IS_LOCAL) {
+    let k = localStorage.getItem('GROQ_KEY');
+    if (!k) { k = prompt('Enter your Groq API key (local dev only):') || ''; if (k) localStorage.setItem('GROQ_KEY', k); }
+    h['Authorization'] = `Bearer ${k}`;
+  }
+  return h;
+}
 
 // ─── CANVAS REFS ────────────────────────────────────────────────────────────
 const OC = document.getElementById('org-canvas');
@@ -931,7 +936,7 @@ async function fetchAIThought() {
   try {
     const res = await fetch(GROQ_URL, {
       method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':`Bearer ${GROQ_KEY}`},
+      headers: groqHeaders(),
       body: JSON.stringify({
         model: GROQ_MODEL,
         max_tokens: 55,
