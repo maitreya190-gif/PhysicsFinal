@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GENESIS — Digital Ecosystem Engine</title>
+<link rel="stylesheet" href="genesis-styles.css?v=3">
+<style>
+html,body { overflow:hidden; }
+
+/* ── HERO CANVAS ── */
+#bg { position:fixed; inset:0; z-index:0; }
+
+/* ── UI LAYER ── */
+#ui {
+  position:fixed; inset:0; z-index:10;
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center;
+  pointer-events:none;
+}
+
+/* ── TITLE ── */
+#title-wrap { text-align:center; margin-bottom:28px; }
+.genesis-char {
+  display:inline-block;
+  font-size:clamp(52px,8vw,96px);
+  font-weight:900; letter-spacing:0.18em;
+  color:var(--cyan);
+  text-shadow:0 0 30px var(--cyan), 0 0 60px rgba(0,245,255,0.4), 0 0 100px rgba(0,245,255,0.15);
+  opacity:0; transform:translateY(20px) scale(0.85);
+  animation:charIn .55s ease forwards;
+}
+@keyframes charIn { to { opacity:1; transform:translateY(0) scale(1); } }
+#subtitle {
+  font-size:11px; letter-spacing:4px; opacity:0;
+  color:rgba(0,245,255,0.55);
+  margin-top:6px;
+  animation:fadeUp .6s ease .9s forwards;
+}
+#tagline {
+  font-size:9.5px; letter-spacing:2.5px; opacity:0;
+  color:rgba(0,245,255,0.32);
+  margin-top:4px;
+  animation:fadeUp .6s ease 1.1s forwards;
+}
+@keyframes fadeUp { to { opacity:1; transform:none; } }
+
+/* ── CONFIG CARD ── */
+#card {
+  pointer-events:all;
+  background:rgba(0,0,0,0.82);
+  border:1px solid var(--border);
+  backdrop-filter:blur(20px);
+  padding:28px 36px;
+  width:min(420px,90vw);
+  border-radius:4px;
+  box-shadow:0 0 60px rgba(0,245,255,0.08), 0 0 0 1px rgba(0,245,255,0.05);
+  opacity:0;
+  animation:cardIn .7s ease 1.3s forwards;
+}
+@keyframes cardIn { to { opacity:1; } }
+
+.card-title {
+  font-size:8.5px; letter-spacing:3px; opacity:0.45;
+  margin-bottom:18px; padding-bottom:8px;
+  border-bottom:1px solid var(--border2);
+}
+
+/* Slider */
+.slider-wrap { margin:14px 0; }
+.slider-label {
+  display:flex; justify-content:space-between; align-items:center;
+  font-size:9px; letter-spacing:2px; opacity:0.6; margin-bottom:6px;
+}
+.slider-count { font-size:18px; font-weight:700; color:var(--green); text-shadow:0 0 10px var(--green); opacity:1!important; }
+input[type=range] {
+  width:100%; height:4px; -webkit-appearance:none;
+  background:rgba(0,245,255,0.12); border-radius:2px; outline:none; cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+  background:var(--cyan); box-shadow:0 0 10px var(--cyan); cursor:pointer;
+}
+
+/* Tick labels */
+.tick-row { display:flex; justify-content:space-between; font-size:7.5px; opacity:0.3; margin-top:3px; }
+
+/* Enter button */
+#enter-btn {
+  width:100%; margin-top:22px; padding:12px;
+  font-family:var(--font); font-size:11px; letter-spacing:4px; font-weight:700;
+  text-transform:uppercase;
+  background:linear-gradient(135deg, rgba(0,245,255,0.15), rgba(0,245,255,0.05));
+  border:1px solid var(--cyan); border-radius:3px;
+  color:var(--cyan); cursor:pointer;
+  text-shadow:0 0 10px var(--cyan);
+  box-shadow:0 0 20px rgba(0,245,255,0.1);
+  transition:all .25s;
+}
+#enter-btn:hover {
+  background:rgba(0,245,255,0.22);
+  box-shadow:0 0 40px rgba(0,245,255,0.3);
+  transform:translateY(-1px);
+}
+#enter-btn:active { transform:translateY(0); }
+
+/* Bottom live stats */
+#live-strip {
+  position:fixed; bottom:0; left:0; right:0; z-index:10;
+  display:flex; gap:0; border-top:1px solid var(--border2);
+  background:rgba(0,0,0,0.6); backdrop-filter:blur(8px);
+  font-size:8.5px; letter-spacing:2px;
+}
+.ls-item {
+  flex:1; text-align:center; padding:7px 0;
+  border-right:1px solid var(--border2);
+  display:flex; flex-direction:column; gap:2px;
+}
+.ls-label { opacity:0.35; font-size:7.5px; }
+.ls-val   { color:var(--green); text-shadow:0 0 8px var(--green); font-weight:700; }
+
+/* preview info tag */
+#preview-label {
+  position:fixed; top:10px; right:14px; z-index:20;
+  font-size:8px; letter-spacing:2.5px; opacity:0.35;
+  color:var(--cyan);
+}
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<div id="preview-label">◈ LIVE PREVIEW — DEMO ECOSYSTEM</div>
+
+<div id="ui">
+  <div id="title-wrap">
+    <div>
+      <!-- letters animated individually -->
+      <span class="genesis-char" style="animation-delay:0.0s">G</span>
+      <span class="genesis-char" style="animation-delay:0.1s">E</span>
+      <span class="genesis-char" style="animation-delay:0.2s">N</span>
+      <span class="genesis-char" style="animation-delay:0.3s">E</span>
+      <span class="genesis-char" style="animation-delay:0.4s">S</span>
+      <span class="genesis-char" style="animation-delay:0.5s">I</span>
+      <span class="genesis-char" style="animation-delay:0.6s">S</span>
+    </div>
+    <div id="subtitle">DIGITAL ECOSYSTEM ENGINE · FIRST EVOLVING SIMULATION</div>
+    <div id="tagline">ORGANISMS THAT LIVE · FIGHT · REPRODUCE · EVOLVE · DIE</div>
+  </div>
+
+  <div id="card" class="cn"><div class="c2"></div>
+    <div class="card-title">◈ ECOSYSTEM CONFIGURATION</div>
+
+    <div class="slider-wrap">
+      <div class="slider-label">
+        <span>INITIAL ORGANISMS</span>
+        <span class="slider-count" id="count-display">20</span>
+      </div>
+      <input type="range" id="org-slider" min="5" max="120" value="20" step="1">
+      <div class="tick-row"><span>5</span><span>30</span><span>60</span><span>90</span><span>120</span></div>
+    </div>
+
+    <div style="font-size:8px;opacity:0.4;line-height:1.7;margin-top:10px;letter-spacing:1px;">
+      Organisms will be seeded with random genetic traits.<br>
+      They hunt, reproduce, evolve, and die in real time.<br>
+      AI cognition is powered by <span style="color:var(--magenta)">GROQ LLM</span>.
+    </div>
+
+    <button id="enter-btn">⬡ INITIALIZE ECOSYSTEM →</button>
+  </div>
+</div>
+
+<!-- Bottom live stats -->
+<div id="live-strip">
+  <div class="ls-item"><div class="ls-label">ORGANISMS</div><div class="ls-val" id="ls-orgs">0</div></div>
+  <div class="ls-item"><div class="ls-label">FIGHTS/s</div><div class="ls-val" id="ls-fights">0</div></div>
+  <div class="ls-item"><div class="ls-label">BIRTHS</div><div class="ls-val" id="ls-births">0</div></div>
+  <div class="ls-item"><div class="ls-label">DEATHS</div><div class="ls-val" id="ls-deaths">0</div></div>
+  <div class="ls-item"><div class="ls-label">AVG ENERGY</div><div class="ls-val" id="ls-energy">—</div></div>
+  <div class="ls-item" style="border-right:none"><div class="ls-label">TOP PREDATOR</div><div class="ls-val" id="ls-pred">—</div></div>
+</div>
+
+<script>
+'use strict';
+
+/* ── CANVAS SETUP ── */
+const canvas = document.getElementById('bg');
+const ctx    = canvas.getContext('2d');
+
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+/* ── PREVIEW ORGANISMS ── */
+class PreviewOrg {
+  constructor() {
+    this.reset();
+    this.x  = Math.random() * canvas.width;
+    this.y  = Math.random() * canvas.height;
+    this.trail = [];
+    this.births = 0;
+    this.kills  = 0;
+  }
+  reset() {
+    this.hue   = Math.random() * 360;
+    this.r     = 5  + Math.random() * 18;
+    this.spd   = 0.6 + Math.random() * 1.8;
+    this.agg   = Math.random();
+    this.vx    = (Math.random()-0.5) * this.spd;
+    this.vy    = (Math.random()-0.5) * this.spd;
+    this.energy = 0.5 + Math.random() * 0.5;
+    this.fightFlash = 0;
+    this.repFlash   = 0;
+  }
+  update(others, mouse) {
+    /* mouse repulsion */
+    const dx = this.x - mouse.x, dy = this.y - mouse.y;
+    const md = Math.hypot(dx,dy);
+    if (md < 120) {
+      const f = (120-md)/120;
+      this.vx += (dx/md)*f*0.8;
+      this.vy += (dy/md)*f*0.8;
+    }
+
+    /* wander */
+    this.vx += (Math.random()-0.5)*0.18;
+    this.vy += (Math.random()-0.5)*0.18;
+    const spd = Math.hypot(this.vx,this.vy);
+    if (spd > this.spd) { this.vx*=this.spd/spd; this.vy*=this.spd/spd; }
+
+    this.x += this.vx; this.y += this.vy;
+    /* wrap */
+    if(this.x<-30) this.x=canvas.width+30;
+    if(this.x>canvas.width+30)  this.x=-30;
+    if(this.y<-30) this.y=canvas.height+30;
+    if(this.y>canvas.height+30) this.y=-30;
+
+    /* interactions */
+    for (const o of others) {
+      if (o===this) continue;
+      const d=Math.hypot(o.x-this.x, o.y-this.y);
+      if (d < this.r+o.r+4) {
+        this.fightFlash=22; o.fightFlash=22;
+        if (this.agg>o.agg && Math.random()<0.003) {
+          o.energy-=0.08; this.energy+=0.04; this.kills++;
+        }
+      }
+    }
+
+    /* repro */
+    if (this.repFlash>0) this.repFlash--;
+    if (this.fightFlash>0) this.fightFlash--;
+
+    this.trail.push({x:this.x, y:this.y});
+    if(this.trail.length>26) this.trail.shift();
+  }
+  draw(ctx) {
+    /* trail */
+    ctx.save();
+    for(let i=1;i<this.trail.length;i++){
+      const t=i/this.trail.length;
+      ctx.globalAlpha=t*t*0.3;
+      ctx.strokeStyle=`hsl(${this.hue},90%,60%)`;
+      ctx.lineWidth=this.r*0.4;
+      ctx.beginPath();
+      ctx.moveTo(this.trail[i-1].x,this.trail[i-1].y);
+      ctx.lineTo(this.trail[i].x,this.trail[i].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    /* body */
+    const fF=this.fightFlash, rF=this.repFlash;
+    const col = fF>0 ? `hsl(0,100%,60%)` : `hsl(${this.hue},90%,60%)`;
+    ctx.save();
+    ctx.globalAlpha=0.9;
+    ctx.shadowBlur=fF>0?22:14; ctx.shadowColor=col;
+    const g=ctx.createRadialGradient(this.x,this.y,0,this.x,this.y,this.r);
+    g.addColorStop(0, col);
+    g.addColorStop(0.6,`hsl(${this.hue},80%,35%)`);
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.r,0,Math.PI*2); ctx.fill();
+
+    /* nucleus */
+    ctx.shadowBlur=8; ctx.shadowColor=`hsl(${(this.hue+180)%360},100%,65%)`;
+    ctx.fillStyle=`hsl(${(this.hue+180)%360},90%,60%)`;
+    ctx.beginPath(); ctx.arc(this.x,this.y,this.r*0.28,0,Math.PI*2); ctx.fill();
+
+    /* energy bar ring */
+    ctx.strokeStyle=this.energy>0.5?'#00ff88':'#ff3355';
+    ctx.lineWidth=1.5; ctx.globalAlpha=0.6;
+    ctx.beginPath();
+    ctx.arc(this.x,this.y,this.r+4,-Math.PI/2,-Math.PI/2+Math.PI*2*this.energy);
+    ctx.stroke();
+
+    if(rF>0){
+      ctx.globalAlpha=rF/22*0.6;
+      ctx.strokeStyle='#ffff00'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(this.x,this.y,this.r+(22-rF)*1.5,0,Math.PI*2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+/* ── INIT PREVIEW ORGANISMS ── */
+const NUM_PREVIEW = 38;
+let previewOrgs = [];
+const mouse = { x:-9999, y:-9999 };
+let fights=0, births=0, deaths=0;
+
+function spawnPreview(n) {
+  for(let i=0;i<n;i++) previewOrgs.push(new PreviewOrg());
+}
+spawnPreview(NUM_PREVIEW);
+
+document.addEventListener('mousemove', e => { mouse.x=e.clientX; mouse.y=e.clientY; });
+
+/* ── STARS ── */
+const stars = Array.from({length:180}, () => ({
+  x:Math.random()*3000, y:Math.random()*2000,
+  r:0.5+Math.random()*1.5, a:0.1+Math.random()*0.5,
+  twinkle:Math.random()*Math.PI*2
+}));
+
+let T=0, fightCount=0, birthCount=0, deathCount=0;
+
+/* ── MAIN LOOP ── */
+function loop() {
+  T++;
+  const W=canvas.width, H=canvas.height;
+
+  /* background */
+  ctx.fillStyle='rgba(0,0,0,0.18)';
+  ctx.fillRect(0,0,W,H);
+
+  /* stars */
+  for(const s of stars){
+    const alpha=s.a*(0.6+Math.sin(T*0.025+s.twinkle)*0.4);
+    ctx.save();
+    ctx.globalAlpha=alpha;
+    ctx.fillStyle='#e0f8ff';
+    ctx.beginPath(); ctx.arc(s.x%W,s.y%H,s.r,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  /* grid */
+  ctx.strokeStyle='rgba(0,245,255,0.018)'; ctx.lineWidth=0.5;
+  const gs=55;
+  for(let x=0;x<W;x+=gs){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=gs){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  /* update + draw preview orgs */
+  let fF=0, aliveN=0;
+  for(const o of previewOrgs){
+    o.update(previewOrgs, mouse);
+    o.draw(ctx);
+    if(o.fightFlash>0) fF++;
+    aliveN++;
+  }
+
+  /* spontaneous birth */
+  if(T%240===0 && previewOrgs.length < 55){
+    const parent=previewOrgs[Math.floor(Math.random()*previewOrgs.length)];
+    const child=new PreviewOrg();
+    child.x=parent.x+(Math.random()-0.5)*60;
+    child.y=parent.y+(Math.random()-0.5)*60;
+    child.hue=(parent.hue+(Math.random()-0.5)*30+360)%360;
+    child.repFlash=22; parent.repFlash=22;
+    previewOrgs.push(child);
+    birthCount++;
+  }
+  /* culling */
+  if(T%300===0 && previewOrgs.length>50){
+    previewOrgs.splice(Math.floor(Math.random()*previewOrgs.length),1);
+    deathCount++;
+  }
+
+  /* live stats update */
+  if(T%60===0){
+    document.getElementById('ls-orgs').textContent    = previewOrgs.length;
+    document.getElementById('ls-fights').textContent  = fF;
+    document.getElementById('ls-births').textContent  = birthCount;
+    document.getElementById('ls-deaths').textContent  = deathCount;
+    const avgE = previewOrgs.reduce((a,o)=>a+o.energy,0)/previewOrgs.length;
+    document.getElementById('ls-energy').textContent  = (avgE*100).toFixed(0)+'%';
+    const apex = previewOrgs.reduce((a,o)=>o.kills>a.kills?o:a, previewOrgs[0]);
+    document.getElementById('ls-pred').textContent    = apex ? `#${previewOrgs.indexOf(apex)+1} (${apex.kills}✕)` : '—';
+  }
+
+  requestAnimationFrame(loop);
+}
+loop();
+
+/* ── SLIDER ── */
+const slider = document.getElementById('org-slider');
+const display= document.getElementById('count-display');
+slider.addEventListener('input', ()=>{ display.textContent=slider.value; });
+
+/* ── ENTER BUTTON ── */
+document.getElementById('enter-btn').addEventListener('click', () => {
+  const count = parseInt(slider.value);
+  localStorage.setItem('genesis_config', JSON.stringify({ count, timestamp: Date.now() }));
+
+  /* flash transition */
+  document.body.style.transition='opacity .4s ease';
+  document.body.style.opacity='0';
+  setTimeout(()=>{ window.location.href='ecosystem.html'; }, 420);
+});
+</script>
+</body>
+</html>

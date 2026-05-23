@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AXIOM-1 | First Digital Living Organism</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+:root{
+  --cyan:#00f5ff;--magenta:#ff00cc;--green:#00ff88;--amber:#ffaa00;
+  --red:#ff3355;--blue:#4488ff;--bg:#000000;--panel:rgba(0,245,255,0.04);
+  --border:rgba(0,245,255,0.18);
+}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);
+  color:#ffffff;font-family:'Courier New',monospace;}
+
+/* SCANLINES */
+body::before{content:'';position:fixed;inset:0;
+  background:repeating-linear-gradient(0deg,transparent,transparent 2px,
+  rgba(0,0,0,0.04) 2px,rgba(0,0,0,0.04) 4px);
+  pointer-events:none;z-index:9998;}
+
+/* HEADER */
+#hdr{height:78px;display:flex;align-items:center;justify-content:space-between;
+  padding:0 26px;border-bottom:1px solid var(--border);
+  background:rgba(0,0,0,0.65);backdrop-filter:blur(14px);}
+.logo{display:flex;flex-direction:column;gap:3px;}
+.logo-title{font-size:32px;font-weight:900;letter-spacing:9px;
+  color:var(--cyan);text-shadow:0 0 28px var(--cyan),0 0 56px rgba(0,245,255,0.4);}
+.logo-sub{font-size:12px;letter-spacing:3px;opacity:0.6;}
+.hdr-stats{display:flex;gap:30px;}
+.hstat{display:flex;flex-direction:column;align-items:center;gap:3px;}
+.hstat-label{font-size:11px;letter-spacing:2.5px;opacity:0.6;font-weight:700;}
+.hstat-val{font-size:22px;font-weight:900;color:var(--green);
+  text-shadow:0 0 14px var(--green);}
+.alive-badge{display:flex;align-items:center;gap:10px;
+  border:1px solid var(--green);padding:8px 16px;border-radius:2px;
+  background:rgba(0,255,136,0.08);}
+.pulse-ring{width:13px;height:13px;border-radius:50%;background:var(--green);
+  animation:pring 1.2s ease-in-out infinite;
+  box-shadow:0 0 0 0 rgba(0,255,136,0.7);}
+@keyframes pring{
+  0%{box-shadow:0 0 0 0 rgba(0,255,136,0.7);}
+  70%{box-shadow:0 0 0 10px rgba(0,255,136,0);}
+  100%{box-shadow:0 0 0 0 rgba(0,255,136,0);}
+}
+.alive-text{font-size:14px;letter-spacing:3.5px;color:var(--green);font-weight:700;}
+.alive-badge.dead{border-color:var(--red);background:rgba(255,51,85,0.1);}
+.alive-badge.dead .pulse-ring{background:var(--red);animation:none;
+  box-shadow:0 0 12px var(--red);}
+.alive-badge.dead .alive-text{color:var(--red);}
+
+/* MAIN GRID */
+#main{display:grid;grid-template-columns:300px 1fr 340px;
+  height:calc(62vh - 78px);border-bottom:1px solid var(--border);}
+.panel{background:var(--bg);border-right:1px solid var(--border);
+  position:relative;overflow:hidden;}
+.ptitle{font-size:13px;letter-spacing:3px;color:var(--cyan);opacity:0.85;
+  padding:11px 14px 9px;border-bottom:1px solid rgba(0,245,255,0.12);
+  font-weight:700;text-shadow:0 0 10px rgba(0,245,255,0.4);}
+
+/* CORNERS */
+.cn::before,.cn::after,.cn>.c2::before,.cn>.c2::after{
+  content:'';position:absolute;width:10px;height:10px;
+  border-color:var(--cyan);border-style:solid;opacity:0.35;}
+.cn::before{top:3px;left:3px;border-width:1px 0 0 1px;}
+.cn::after{top:3px;right:3px;border-width:1px 1px 0 0;}
+.cn>.c2::before{bottom:3px;left:3px;border-width:0 0 1px 1px;}
+.cn>.c2::after{bottom:3px;right:3px;border-width:0 1px 1px 0;}
+
+/* LEFT PANEL */
+#left{display:flex;flex-direction:column;}
+#thought-box{flex:1;padding:10px 12px;overflow:hidden;display:flex;
+  flex-direction:column;gap:5px;}
+.tentry{font-size:13px;line-height:1.45;padding:6px 10px;
+  border-left:3px solid var(--cyan);background:rgba(0,245,255,0.06);
+  opacity:0;transform:translateX(-8px);
+  animation:tslide .4s ease forwards;}
+@keyframes tslide{to{opacity:.95;transform:translateX(0);}}
+.tentry.ai-thought{border-left-color:var(--magenta);
+  background:rgba(255,0,204,0.08);}
+.ttime{color:var(--green);font-size:11px;margin-right:6px;font-weight:700;}
+.ai-tag{color:var(--magenta);font-size:11px;margin-right:5px;font-weight:700;
+  text-shadow:0 0 6px var(--magenta);}
+
+#vitals{padding:12px;border-top:1px solid var(--border);}
+.vbar-row{display:flex;align-items:center;gap:9px;margin:6px 0;}
+.vbar-label{font-size:12px;width:72px;opacity:0.75;letter-spacing:1.5px;font-weight:700;}
+.vbar-track{flex:1;height:8px;background:rgba(255,255,255,0.07);border-radius:3px;}
+.vbar-fill{height:100%;border-radius:3px;transition:width .4s;}
+.vbar-pct{font-size:12px;width:44px;text-align:right;opacity:0.9;font-weight:700;}
+
+/* BATTERY in vitals */
+#battery-row{display:flex;align-items:center;gap:10px;margin:10px 0 8px;
+  padding:9px 12px;border:1px solid rgba(255,170,0,0.4);
+  background:rgba(255,170,0,0.08);border-radius:3px;}
+.bat-label{font-size:13px;letter-spacing:2.5px;color:var(--amber);font-weight:700;}
+.bat-bar{flex:1;height:12px;background:rgba(255,255,255,0.07);border-radius:3px;
+  border:1px solid rgba(255,170,0,0.25);}
+.bat-fill{height:100%;border-radius:3px;transition:width .5s;
+  box-shadow:0 0 10px var(--amber);}
+.bat-pct{font-size:17px;font-weight:900;color:var(--amber);
+  text-shadow:0 0 12px var(--amber);min-width:52px;text-align:right;}
+
+/* CENTER PANEL */
+#center{border-right:1px solid var(--border);}
+#org-canvas{width:100%;height:100%;display:block;}
+
+/* RIGHT PANEL - Cognition */
+#right{display:flex;flex-direction:column;}
+#cog-canvas{flex:1;display:block;width:100%;}
+#ai-status{padding:4px 8px;font-size:8px;border-top:1px solid var(--border);
+  display:flex;align-items:center;gap:6px;opacity:0.7;}
+.ai-dot{width:6px;height:6px;border-radius:50%;background:var(--magenta);}
+.ai-dot.active{animation:pring 0.8s ease-in-out infinite;
+  box-shadow:0 0 0 0 rgba(255,0,204,0.7);}
+
+/* GRAPHS */
+#graphs{height:38vh;display:grid;grid-template-columns:repeat(7,1fr);}
+.gpanel{border-right:1px solid var(--border);
+  border-top:1px solid var(--border);display:flex;flex-direction:column;
+  padding:4px;}
+.gtitle{font-size:7.5px;letter-spacing:2px;text-align:center;
+  opacity:0.6;padding:2px 0 3px;}
+.gcanv{flex:1;display:block;width:100%;}
+.gval{font-size:13px;font-weight:700;text-align:center;
+  margin-top:2px;text-shadow:0 0 8px currentColor;}
+
+/* Modal alert */
+#alert{position:fixed;top:60px;left:50%;transform:translateX(-50%);
+  background:rgba(255,51,85,0.15);border:1px solid var(--red);
+  padding:8px 20px;font-size:10px;letter-spacing:2px;color:var(--red);
+  border-radius:2px;opacity:0;transition:opacity .5s;pointer-events:none;
+  z-index:9999;text-shadow:0 0 8px var(--red);}
+#alert.show{opacity:1;}
+
+/* CONTROLS overlay */
+#controls{position:absolute;top:14px;right:14px;display:flex;
+  flex-direction:column;gap:10px;z-index:10;width:230px;
+  background:rgba(0,0,0,0.55);border:1px solid var(--border);
+  padding:12px 12px 14px;border-radius:3px;backdrop-filter:blur(8px);}
+.ctrl-group-title{font-size:11px;letter-spacing:3px;opacity:0.7;
+  color:var(--cyan);font-weight:700;margin-top:4px;
+  border-bottom:1px solid rgba(0,245,255,0.18);padding-bottom:4px;}
+.ctrl-group-title:first-child{margin-top:0;}
+.ctrl-btn{font-family:'Courier New',monospace;font-size:12px;letter-spacing:1.8px;
+  padding:8px 12px;border-radius:2px;cursor:pointer;transition:all .15s;
+  text-transform:uppercase;font-weight:700;text-align:left;}
+.ctrl-btn:hover{filter:brightness(1.6);transform:translateX(-3px);}
+.ctrl-btn.feed{background:rgba(0,255,136,0.15);border:1px solid var(--green);color:var(--green);}
+.ctrl-btn.recharge{background:rgba(255,170,0,0.15);border:1px solid var(--amber);color:var(--amber);}
+.ctrl-btn.stimulate{background:rgba(255,0,204,0.15);border:1px solid var(--magenta);color:var(--magenta);}
+.ctrl-btn.stress{background:rgba(255,51,85,0.15);border:1px solid var(--red);color:var(--red);}
+.ctrl-btn.predator{background:rgba(170,68,255,0.15);border:1px solid #aa44ff;color:#aa44ff;}
+.ctrl-btn.mutate{background:rgba(0,245,255,0.15);border:1px solid var(--cyan);color:var(--cyan);}
+.ctrl-btn.epidemic{background:rgba(255,80,80,0.15);border:1px solid #ff5050;color:#ff7070;}
+
+/* EEG strip */
+#eeg-strip{height:82px;border-top:1px solid var(--border);
+  display:flex;flex-direction:column;padding:6px 12px;}
+.eeg-title{font-size:11px;letter-spacing:2.5px;opacity:0.7;margin-bottom:4px;font-weight:700;}
+#eeg-canvas{flex:1;display:block;width:100%;}
+
+/* Organism floating state label */
+#state-label{position:absolute;top:14px;left:50%;transform:translateX(-50%);
+  font-size:14px;letter-spacing:4px;opacity:0.85;pointer-events:none;z-index:5;
+  text-shadow:0 0 10px var(--cyan);white-space:nowrap;font-weight:700;}
+
+/* Tooltip hint */
+#hint{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);
+  font-size:12px;opacity:0.55;letter-spacing:2px;pointer-events:none;font-weight:700;}
+
+/* GRAPHS */
+.gtitle{font-size:11.5px!important;letter-spacing:2.5px!important;
+  font-weight:700!important;opacity:0.8!important;}
+.gval{font-size:18px!important;font-weight:900!important;}
+
+/* AI STATUS */
+#ai-status{padding:8px 12px!important;font-size:12px!important;
+  font-weight:700!important;letter-spacing:1.5px;}
+
+/* DEAD OVERLAY */
+#dead-overlay{position:fixed;inset:0;z-index:9000;
+  display:none;align-items:center;justify-content:center;flex-direction:column;
+  background:rgba(0,0,0,0.78);backdrop-filter:blur(8px);
+  font-family:'Courier New',monospace;color:var(--red);
+  text-align:center;gap:18px;pointer-events:none;}
+#dead-overlay.show{display:flex;}
+#dead-overlay h1{font-size:74px;font-weight:900;letter-spacing:18px;
+  text-shadow:0 0 36px var(--red),0 0 72px rgba(255,51,85,0.5);}
+#dead-overlay p{font-size:18px;letter-spacing:5px;opacity:0.85;}
+#dead-overlay .skull{font-size:96px;text-shadow:0 0 30px var(--red);}
+</style>
+</head>
+<body>
+
+<div id="hdr">
+  <div class="logo">
+    <div class="logo-title">AXIOM — 1</div>
+    <div class="logo-sub">FIRST DIGITAL LIVING ORGANISM · CLASS-IV COGNITIVE ENTITY</div>
+  </div>
+  <div class="hdr-stats">
+    <div class="hstat"><div class="hstat-label">GENERATION</div><div class="hstat-val" id="hgen">001</div></div>
+    <div class="hstat"><div class="hstat-label">AGE</div><div class="hstat-val" id="hage">0.0s</div></div>
+    <div class="hstat"><div class="hstat-label">INTELLIGENCE</div><div class="hstat-val" id="hiq">847.3</div></div>
+    <div class="hstat"><div class="hstat-label">COHERENCE</div><div class="hstat-val" id="hcoh">99.1%</div></div>
+    <div class="hstat"><div class="hstat-label">OFFSPRING</div><div class="hstat-val" id="hoff">0</div></div>
+  </div>
+  <div class="alive-badge">
+    <div class="pulse-ring"></div>
+    <div class="alive-text">ORGANISM ACTIVE</div>
+  </div>
+</div>
+
+<div id="main">
+  <div id="left" class="panel cn"><div class="c2"></div>
+    <div class="ptitle">◈ COGNITIVE STREAM</div>
+    <div id="thought-box"></div>
+    <div id="vitals">
+      <div id="battery-row">
+        <div class="bat-label">⚡ BATTERY</div>
+        <div class="bat-bar"><div class="bat-fill" id="bat-fill" style="width:80%"></div></div>
+        <div class="bat-pct" id="bat-pct">80%</div>
+      </div>
+      <div class="ptitle" style="padding:4px 0 3px;border:none">◈ VITALS</div>
+      <div class="vbar-row"><div class="vbar-label">ENERGY</div><div class="vbar-track"><div class="vbar-fill" id="vb-energy" style="width:85%;background:#00ff88;box-shadow:0 0 4px #00ff88"></div></div><div class="vbar-pct" id="vv-energy">85%</div></div>
+      <div class="vbar-row"><div class="vbar-label">O₂ SAT</div><div class="vbar-track"><div class="vbar-fill" id="vb-o2" style="width:97%;background:#4488ff;box-shadow:0 0 4px #4488ff"></div></div><div class="vbar-pct" id="vv-o2">97%</div></div>
+      <div class="vbar-row"><div class="vbar-label">ATP</div><div class="vbar-track"><div class="vbar-fill" id="vb-atp" style="width:88%;background:#ffaa00;box-shadow:0 0 4px #ffaa00"></div></div><div class="vbar-pct" id="vv-atp">88%</div></div>
+      <div class="vbar-row"><div class="vbar-label">WASTE</div><div class="vbar-track"><div class="vbar-fill" id="vb-waste" style="width:15%;background:#ff3355;box-shadow:0 0 4px #ff3355"></div></div><div class="vbar-pct" id="vv-waste">15%</div></div>
+      <div class="vbar-row"><div class="vbar-label">NEURAL</div><div class="vbar-track"><div class="vbar-fill" id="vb-neural" style="width:72%;background:#ff00cc;box-shadow:0 0 4px #ff00cc"></div></div><div class="vbar-pct" id="vv-neural">72%</div></div>
+    </div>
+  </div>
+
+  <div id="center" class="panel cn"><div class="c2"></div>
+    <div id="state-label">◈ ORGANISM ENVIRONMENT — LIVE FEED</div>
+    <canvas id="org-canvas"></canvas>
+    <div id="controls">
+      <div class="ctrl-group-title">◈ APPLY STIMULUS</div>
+      <button class="ctrl-btn feed"      onclick="ctrlFeed()">+ FEED NUTRIENTS</button>
+      <button class="ctrl-btn recharge"  onclick="ctrlRecharge()">⚡ RECHARGE</button>
+      <button class="ctrl-btn stimulate" onclick="ctrlStimulate()">◎ NEURAL PULSE</button>
+
+      <div class="ctrl-group-title">◈ HOSTILE STIMULI</div>
+      <button class="ctrl-btn stress"    onclick="ctrlStress()">⚠ STRESS TEST</button>
+      <button class="ctrl-btn predator"  onclick="ctrlPredator()">☠ PREDATOR</button>
+      <button class="ctrl-btn epidemic"  onclick="ctrlEpidemic()">🦠 EPIDEMIC</button>
+
+      <div class="ctrl-group-title">◈ GENETIC</div>
+      <button class="ctrl-btn mutate"    onclick="ctrlMutate()">⚛ MUTATE DNA</button>
+    </div>
+    <div id="hint">CLICK CANVAS TO DROP NUTRIENTS · HOVER ORGANISM FOR LABELS</div>
+  </div>
+
+  <div id="right" class="panel cn"><div class="c2"></div>
+    <div class="ptitle">◈ NEURAL COGNITION MAP</div>
+    <canvas id="cog-canvas"></canvas>
+    <div id="ai-status">
+      <div class="ai-dot" id="ai-dot"></div>
+      <span id="ai-status-text">GROQ AI — STANDBY</span>
+    </div>
+    <div id="eeg-strip">
+      <div class="eeg-title">◈ NEURAL SPIKE TRACE (EEG)</div>
+      <canvas id="eeg-canvas"></canvas>
+    </div>
+  </div>
+</div>
+
+<div id="graphs">
+  <div class="gpanel"><div class="gtitle">MOVEMENT</div><canvas class="gcanv" id="gm"></canvas><div class="gval" id="gv-m" style="color:#00ff88">—</div></div>
+  <div class="gpanel"><div class="gtitle">RESPIRATION</div><canvas class="gcanv" id="gr"></canvas><div class="gval" id="gv-r" style="color:#4488ff">—</div></div>
+  <div class="gpanel"><div class="gtitle">SENSITIVITY</div><canvas class="gcanv" id="gs"></canvas><div class="gval" id="gv-s" style="color:#ff00cc">—</div></div>
+  <div class="gpanel"><div class="gtitle">GROWTH</div><canvas class="gcanv" id="gg"></canvas><div class="gval" id="gv-g" style="color:#ffaa00">—</div></div>
+  <div class="gpanel"><div class="gtitle">REPRODUCTION</div><canvas class="gcanv" id="gp"></canvas><div class="gval" id="gv-p" style="color:#ff6699">—</div></div>
+  <div class="gpanel"><div class="gtitle">EXCRETION</div><canvas class="gcanv" id="ge"></canvas><div class="gval" id="gv-e" style="color:#ff3355">—</div></div>
+  <div class="gpanel" style="border-right:none"><div class="gtitle">NUTRITION</div><canvas class="gcanv" id="gn"></canvas><div class="gval" id="gv-n" style="color:#00f5ff">—</div></div>
+</div>
+
+<div id="alert">⚠ LOW BATTERY — SURVIVAL MODE ACTIVATED</div>
+
+<div id="dead-overlay">
+  <div class="skull">☠</div>
+  <h1>DECEASED</h1>
+  <p>ORGANISM HAS DIED · ALL BIOLOGICAL PROCESSES HALTED</p>
+  <p style="font-size:13px;opacity:0.6;letter-spacing:3px">REFRESH PAGE TO REGENERATE A NEW ORGANISM</p>
+</div>
+
+<script>
+'use strict';
+
+// ─── CONFIG ─────────────────────────────────────────────────────────────────
+const GROQ_KEY = (() => {
+  let k = localStorage.getItem('GROQ_KEY');
+  if (!k) { k = prompt('Enter your Groq API key (get one free at console.groq.com):') || ''; if (k) localStorage.setItem('GROQ_KEY', k); }
+  return k;
+})();
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODEL = 'llama-3.1-8b-instant';
+
+// ─── CANVAS REFS ────────────────────────────────────────────────────────────
+const OC = document.getElementById('org-canvas');
+const CC = document.getElementById('cog-canvas');
+const EC = document.getElementById('eeg-canvas');
+const Ox = OC.getContext('2d');
+const Cx = CC.getContext('2d');
+const Ex = EC.getContext('2d');
+
+const GKEYS = ['m','r','s','g','p','e','n'];
+const GIDS  = ['gm','gr','gs','gg','gp','ge','gn'];
+const GCOLS = {m:'#00ff88',r:'#4488ff',s:'#ff00cc',g:'#ffaa00',p:'#ff6699',e:'#ff3355',n:'#00f5ff'};
+const GCTX  = {};
+GIDS.forEach(id => { GCTX[id] = document.getElementById(id).getContext('2d'); });
+
+// ─── STATE ───────────────────────────────────────────────────────────────────
+let T = 0;
+let mouseX = -9999, mouseY = -9999;
+let totalOffspring = 0;
+
+const S = {
+  battery: 0.82,
+  showLabels: false,
+  org: { x:0, y:0, tx:0, ty:0, vx:0.6, vy:0.4, baseR:110, gen:1, age:0 },
+  life: { m:0.55, r:0.80, s:0.00, g:0.70, p:0.08, e:0.15, n:0.85 },
+  vitals: { energy:0.85, o2:0.97, atp:0.88, waste:0.15, neural:0.72 },
+  hist: {
+    m: Array(150).fill(0.5), r: Array(150).fill(0.8),
+    s: Array(150).fill(0),   g: Array(150).fill(0.7),
+    p: Array(150).fill(0.1), e: Array(150).fill(0.15),
+    n: Array(150).fill(0.85)
+  },
+  particles: [],
+  offspring: [],
+};
+
+// ─── NEURONS ─────────────────────────────────────────────────────────────────
+let neurons = [], synapses = [];
+
+function buildNeurons() {
+  neurons = []; synapses = [];
+  const W = CC.width || 240, H = CC.height || 280;
+  const layers = [
+    {n:5,color:'#00ff88'},{n:7,color:'#00f5ff'},
+    {n:7,color:'#ff00cc'},{n:4,color:'#ffaa00'}
+  ];
+  const lx = [0.10, 0.37, 0.63, 0.90];
+  let id = 0;
+  layers.forEach((layer, li) => {
+    for (let ni = 0; ni < layer.n; ni++) {
+      neurons.push({
+        id: id++, layer: li, color: layer.color,
+        x: W * lx[li],
+        y: H * (0.12 + 0.76 * ((ni + 0.5) / layer.n)),
+        act: Math.random() * 0.5 + 0.2,
+        bias: (Math.random() - 0.5) * 0.4
+      });
+    }
+  });
+  for (let li = 0; li < 3; li++) {
+    const from = neurons.filter(n => n.layer === li);
+    const to   = neurons.filter(n => n.layer === li + 1);
+    from.forEach(fn => to.forEach(tn => {
+      if (Math.random() < 0.62)
+        synapses.push({ from: fn, to: tn, w: (Math.random()-0.5)*2, pulses: [] });
+    }));
+  }
+}
+
+// ─── RESIZE ───────────────────────────────────────────────────────────────────
+function resize() {
+  const cw = document.getElementById('center');
+  OC.width  = cw.clientWidth;
+  OC.height = cw.clientHeight;
+  const rp = document.getElementById('right');
+  CC.width  = rp.clientWidth - 2;
+  CC.height = rp.clientHeight - 110;
+  EC.width  = rp.clientWidth - 18;
+  EC.height = 36;
+  GIDS.forEach(id => {
+    const el = document.getElementById(id);
+    el.width  = el.parentElement.clientWidth - 8;
+    el.height = el.parentElement.clientHeight - 36;
+  });
+  buildNeurons();
+}
+
+// ─── PARTICLES ───────────────────────────────────────────────────────────────
+function spawnP(type, px, py) {
+  const cfg = {
+    nutrient:{ col:'#00ff88', r:3.5, life:320, sp:0.9 },
+    oxygen:  { col:'#4488ff', r:2.5, life:240, sp:0.7 },
+    waste:   { col:'#ff3355', r:2.5, life:160, sp:2.0 },
+    atp:     { col:'#ffaa00', r:2.0, life:100, sp:2.5 },
+  };
+  const c = cfg[type]; if (!c) return;
+  const x = px ?? Math.random() * OC.width;
+  const y = py ?? Math.random() * OC.height;
+  const a = Math.random() * Math.PI * 2;
+  S.particles.push({
+    type, x, y, col: c.col, r: c.r,
+    vx: Math.cos(a) * c.sp * (0.5 + Math.random()),
+    vy: Math.sin(a) * c.sp * (0.5 + Math.random()),
+    life: c.life, maxL: c.life
+  });
+}
+
+function initParticles() {
+  for (let i = 0; i < 45; i++) spawnP('nutrient');
+  for (let i = 0; i < 20; i++) spawnP('oxygen');
+}
+
+function tickParticles() {
+  if (T % 14 === 0) spawnP('nutrient');
+  if (T % 22 === 0) spawnP('oxygen');
+  const org = S.org;
+
+  S.particles = S.particles.filter(p => {
+    p.life--;
+    if (p.life <= 0) return false;
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0) p.x = OC.width;
+    if (p.x > OC.width) p.x = 0;
+    if (p.y < 0) p.y = OC.height;
+    if (p.y > OC.height) p.y = 0;
+
+    const dx = p.x - org.x, dy = p.y - org.y;
+    const dist = Math.hypot(dx, dy);
+    const R = org.baseR + (S.life.g * 15);
+
+    if (dist < R + 12) {
+      if (p.type === 'nutrient') {
+        S.battery = Math.min(1, S.battery + 0.006);
+        S.vitals.energy = Math.min(1, S.vitals.energy + 0.006);
+        S.life.n = Math.min(1, S.life.n + 0.03);
+        spawnP('atp', org.x + (Math.random()-0.5)*24, org.y + (Math.random()-0.5)*24);
+        if (Math.random() < 0.3) spawnP('waste', org.x + dx/dist*R, org.y + dy/dist*R);
+      } else if (p.type === 'oxygen') {
+        S.vitals.o2 = Math.min(1, S.vitals.o2 + 0.004);
+        S.life.r = Math.min(1, S.life.r + 0.015);
+      }
+      return false;
+    }
+
+    if (p.type === 'nutrient' || p.type === 'oxygen') {
+      const pull = 0.012 * (S.battery < 0.3 ? 2 : 1);
+      p.vx += dx < 0 ? pull : -pull;
+      p.vy += dy < 0 ? pull : -pull;
+      const spd = Math.hypot(p.vx, p.vy);
+      if (spd > 1.8) { p.vx *= 1.8/spd; p.vy *= 1.8/spd; }
+    }
+    if (p.type === 'waste' || p.type === 'atp') {
+      p.vx *= 0.97; p.vy *= 0.97;
+      p.vx += (Math.random()-0.5)*0.08;
+      p.vy += (Math.random()-0.5)*0.08;
+    }
+    return true;
+  });
+}
+
+function drawParticles() {
+  for (const p of S.particles) {
+    const alpha = (p.life / p.maxL) * 0.85;
+    Ox.save();
+    Ox.globalAlpha = alpha;
+    Ox.shadowBlur = 10; Ox.shadowColor = p.col;
+    Ox.fillStyle = p.col;
+    Ox.beginPath();
+    Ox.arc(p.x, p.y, p.r, 0, Math.PI*2);
+    Ox.fill();
+    Ox.restore();
+  }
+}
+
+// ─── ORGANISM ─────────────────────────────────────────────────────────────────
+function tickOrg() {
+  const org = S.org;
+  const batFactor = 0.3 + S.battery * 0.7;
+  const speed = (0.4 + S.life.m * 0.7) * batFactor;
+
+  // Retarget
+  if (T % 180 === 0) {
+    const nutr = S.particles.filter(p => p.type === 'nutrient');
+    if (nutr.length > 0) {
+      const t = nutr[Math.floor(Math.random() * nutr.length)];
+      org.tx = t.x; org.ty = t.y;
+    } else {
+      org.tx = Math.random() * OC.width;
+      org.ty = Math.random() * OC.height;
+    }
+  }
+
+  const ddx = org.tx - org.x, ddy = org.ty - org.y;
+  const dd = Math.hypot(ddx, ddy);
+  if (dd > 5) {
+    org.vx += (ddx/dd) * 0.12;
+    org.vy += (ddy/dd) * 0.12;
+  }
+
+  const spd = Math.hypot(org.vx, org.vy);
+  if (spd > speed) { org.vx *= speed/spd; org.vy *= speed/spd; }
+  org.x += org.vx; org.y += org.vy;
+
+  const mg = org.baseR + 22;
+  if (org.x < mg) org.vx += 0.4;
+  if (org.x > OC.width - mg) org.vx -= 0.4;
+  if (org.y < mg) org.vy += 0.4;
+  if (org.y > OC.height - mg) org.vy -= 0.4;
+
+  S.life.m = Math.max(0, Math.min(1, 0.2 + (spd/(speed+0.001))*0.8));
+
+  // Sensitivity to mouse
+  const mdist = Math.hypot(mouseX - org.x, mouseY - org.y);
+  S.life.s = Math.max(0, 1 - mdist/260);
+
+  // Growth (slow)
+  S.life.g = Math.min(1, S.life.g + 0.000035 * batFactor);
+  org.baseR = 100 + S.life.g * 25;
+
+  // Reproduction readiness
+  S.life.p = Math.min(1, S.life.p + 0.00015 * batFactor);
+  if (S.life.p > 0.92 && S.vitals.energy > 0.65 && S.battery > 0.4) {
+    if (T % 900 === 0) {
+      spawnOffspring(org.x, org.y);
+      org.gen++;
+      totalOffspring++;
+      S.life.p = 0.08;
+      S.battery = Math.max(0.05, S.battery - 0.18);
+      S.vitals.energy = Math.max(0.1, S.vitals.energy - 0.25);
+    }
+  }
+
+  // Excretion
+  S.vitals.waste = Math.min(1, S.vitals.waste + 0.00008);
+  S.life.e = S.vitals.waste;
+  if (S.vitals.waste > 0.35 && T % 40 === 0) {
+    const ea = Math.random() * Math.PI * 2;
+    const R = org.baseR + S.life.g*15;
+    spawnP('waste', org.x + Math.cos(ea)*R, org.y + Math.sin(ea)*R);
+    S.vitals.waste = Math.max(0, S.vitals.waste - 0.015);
+  }
+
+  // Respiration (battery-coupled)
+  S.life.r = 0.45 + Math.sin(T*0.045)*0.25 + S.vitals.o2*0.2 + batFactor*0.1;
+  S.vitals.atp = 0.65 + S.life.r * 0.3;
+
+  // Battery drain from life functions
+  const drain = (
+    S.life.m * 0.00012 +    // movement
+    0.000045 +              // respiration (constant)
+    S.life.g * 0.000025 +   // growth
+    S.life.e * 0.000015     // excretion
+  );
+  S.battery = Math.max(0, S.battery - drain);
+
+  // Natural energy decay
+  S.vitals.energy = Math.max(0.05, S.vitals.energy - 0.00008);
+  S.vitals.neural = 0.6 + Math.sin(T*0.042)*0.18 + S.life.s*0.22;
+  S.vitals.o2 = Math.max(0.2, S.vitals.o2 - 0.00004);
+
+  // Battery warning
+  if (S.battery < 0.18) {
+    document.getElementById('alert').classList.add('show');
+    setTimeout(() => document.getElementById('alert').classList.remove('show'), 3000);
+  }
+}
+
+function drawOrg() {
+  const org = S.org;
+  const R = org.baseR + S.life.g * 15;
+  const breathe = Math.sin(T*0.05) * 4;
+  const nervePulse = S.life.s > 0.3 ? Math.sin(T*0.35)*7 : 0;
+  const CR = R + breathe + nervePulse;
+  const batFactor = 0.3 + S.battery * 0.7;
+
+  // Outer aura
+  const aura = Ox.createRadialGradient(org.x, org.y, CR*0.6, org.x, org.y, CR*2.2);
+  aura.addColorStop(0, `rgba(0,200,255,${0.12*batFactor})`);
+  aura.addColorStop(0.5, `rgba(0,80,180,${0.05*batFactor})`);
+  aura.addColorStop(1, 'rgba(0,0,0,0)');
+  Ox.fillStyle = aura;
+  Ox.beginPath();
+  Ox.arc(org.x, org.y, CR*2.2, 0, Math.PI*2);
+  Ox.fill();
+
+  // Wobbly membrane
+  const N = 18;
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const a = (i/N)*Math.PI*2;
+    const w = CR + Math.sin(T*0.032+i*0.75)*7 + Math.sin(T*0.076+i*1.4)*4;
+    pts.push({ x: org.x + Math.cos(a)*w, y: org.y + Math.sin(a)*w });
+  }
+  Ox.beginPath();
+  for (let i = 0; i < N; i++) {
+    const p1 = pts[i], p2 = pts[(i+1)%N];
+    const pp = pts[(i-1+N)%N], pn = pts[(i+2)%N];
+    const cx1 = p1.x + (p2.x - pp.x)*0.28, cy1 = p1.y + (p2.y - pp.y)*0.28;
+    const cx2 = p2.x - (pn.x - p1.x)*0.28, cy2 = p2.y - (pn.y - p1.y)*0.28;
+    i===0 ? Ox.moveTo(p1.x, p1.y) : 0;
+    Ox.bezierCurveTo(cx1,cy1,cx2,cy2,p2.x,p2.y);
+  }
+  Ox.closePath();
+
+  // Body fill — color shifts with battery
+  const batHue = S.battery > 0.5 ? 195 : S.battery > 0.25 ? 30 : 0;
+  const bg = Ox.createRadialGradient(org.x-CR*0.25, org.y-CR*0.25, 0, org.x, org.y, CR);
+  bg.addColorStop(0, `hsla(${batHue},100%,65%,${0.45*batFactor})`);
+  bg.addColorStop(0.45, `hsla(${batHue+10},80%,35%,${0.35*batFactor})`);
+  bg.addColorStop(1, `hsla(${batHue},60%,20%,0.1)`);
+  Ox.fillStyle = bg;
+  Ox.shadowBlur = 22; Ox.shadowColor = `hsl(${batHue},100%,60%)`;
+  Ox.fill();
+  Ox.strokeStyle = `hsla(${batHue},100%,75%,${0.55+Math.sin(T*0.05)*0.2})`;
+  Ox.lineWidth = 1.8; Ox.stroke();
+  Ox.shadowBlur = 0;
+
+  // Nucleus (battery core — glows with energy)
+  const nucPulse = Math.sin(T*0.08)*3;
+  const nucR = 20 + nucPulse + S.battery*8;
+  const nucGlow = `hsl(${280+S.battery*40},100%,60%)`;
+  Ox.save();
+  Ox.shadowBlur = 20+S.battery*15; Ox.shadowColor = nucGlow;
+  const ng = Ox.createRadialGradient(org.x, org.y, 0, org.x, org.y, nucR);
+  ng.addColorStop(0, nucGlow.replace(')',',0.95)').replace('hsl','hsla'));
+  ng.addColorStop(0.6, `hsla(${260+S.battery*30},100%,40%,0.7)`);
+  ng.addColorStop(1, 'rgba(80,0,150,0.2)');
+  Ox.fillStyle = ng;
+  Ox.beginPath();
+  Ox.arc(org.x+Math.sin(T*0.025)*2, org.y+Math.cos(T*0.025)*2, nucR, 0, Math.PI*2);
+  Ox.fill();
+  Ox.strokeStyle = nucGlow; Ox.lineWidth = 1; Ox.globalAlpha = 0.7;
+  Ox.stroke();
+  Ox.restore();
+
+  // Mitochondria
+  for (let i = 0; i < 5; i++) {
+    const a = (i/5)*Math.PI*2 + T*0.009;
+    const mr = CR*0.46 + Math.sin(T*0.04+i)*7;
+    const mx = org.x + Math.cos(a)*mr, my = org.y + Math.sin(a)*mr;
+    Ox.save();
+    Ox.translate(mx,my); Ox.rotate(a+Math.PI/2);
+    Ox.shadowBlur = 8; Ox.shadowColor = '#ffaa00';
+    const mg = Ox.createRadialGradient(0,0,0,0,0,11);
+    mg.addColorStop(0,`rgba(255,180,0,${0.85*batFactor})`);
+    mg.addColorStop(1,'rgba(255,80,0,0.1)');
+    Ox.fillStyle = mg;
+    Ox.beginPath(); Ox.ellipse(0,0,11,6,0,0,Math.PI*2); Ox.fill();
+    Ox.restore();
+  }
+
+  // Ribosomes
+  for (let i = 0; i < 12; i++) {
+    const a = (i/12)*Math.PI*2 + Math.sin(T*0.012+i)*0.25;
+    const rr = CR*(0.18+(i%3)*0.13) + Math.sin(T*0.065+i*2)*5;
+    Ox.save();
+    Ox.shadowBlur = 3; Ox.shadowColor = '#fff';
+    Ox.fillStyle = `rgba(255,255,255,${0.25+Math.sin(T*0.11+i)*0.15})`;
+    Ox.beginPath();
+    Ox.arc(org.x+Math.cos(a)*rr, org.y+Math.sin(a)*rr, 2.2, 0, Math.PI*2);
+    Ox.fill();
+    Ox.restore();
+  }
+
+  // Vacuole
+  const va = T*0.006, vr = CR*0.38;
+  const vx = org.x+Math.cos(va)*vr, vy = org.y+Math.sin(va)*vr;
+  Ox.save();
+  Ox.shadowBlur = 6; Ox.shadowColor = '#00ffaa';
+  const vg = Ox.createRadialGradient(vx,vy,0,vx,vy,13);
+  vg.addColorStop(0,'rgba(0,200,160,0.35)');
+  vg.addColorStop(1,'rgba(0,80,100,0.08)');
+  Ox.fillStyle = vg;
+  Ox.beginPath(); Ox.arc(vx, vy, 13, 0, Math.PI*2); Ox.fill();
+  Ox.strokeStyle='rgba(0,200,150,0.35)'; Ox.lineWidth=1; Ox.stroke();
+  Ox.restore();
+
+  // Flagella (cilia)
+  for (let i = 0; i < 9; i++) {
+    const fa = (i/9)*Math.PI*2;
+    const fx = org.x+Math.cos(fa)*CR, fy = org.y+Math.sin(fa)*CR;
+    Ox.save();
+    Ox.strokeStyle=`rgba(0,245,255,${(0.25+Math.sin(T*0.12+i)*0.15)*batFactor})`;
+    Ox.lineWidth=1; Ox.beginPath(); Ox.moveTo(fx,fy);
+    const flen = 28+Math.sin(T*0.06+i*2)*10;
+    for (let j=1;j<=6;j++) {
+      const t2=j/6;
+      const wx = fx+Math.cos(fa)*flen*t2+Math.sin(fa+T*0.18+i)*12*t2;
+      const wy = fy+Math.sin(fa)*flen*t2-Math.cos(fa+T*0.18+i)*12*t2;
+      Ox.lineTo(wx,wy);
+    }
+    Ox.stroke();
+    Ox.restore();
+  }
+
+  // Battery arc gauge (bottom-left of canvas)
+  drawBatteryGauge();
+
+  // Floating state text above organism
+  const behaviors=['FORAGING','EVADING','RESTING','REPRODUCING'];
+  const bcols=['#00ff88','#ff3355','#4488ff','#ff00cc'];
+  const out2 = neurons.filter(n=>n.layer===3);
+  let mi=0, ma=0;
+  out2.forEach((n,i)=>{ if(n.act>ma){ma=n.act;mi=i;} });
+  const stateText = `▶ ${behaviors[mi]}`;
+  Ox.save();
+  Ox.font='bold 10px Courier New'; Ox.textAlign='center';
+  Ox.fillStyle=bcols[mi]; Ox.shadowBlur=12; Ox.shadowColor=bcols[mi];
+  Ox.fillText(stateText, org.x, org.y - CR - 18);
+  Ox.font='8px Courier New'; Ox.fillStyle='rgba(0,245,255,0.5)'; Ox.shadowBlur=0;
+  const batState = S.battery>0.5?'NORMAL':S.battery>0.25?'LOW POWER':'CRITICAL';
+  Ox.fillText(`BATTERY: ${batState}`, org.x, org.y - CR - 6);
+  Ox.restore();
+}
+
+function drawBatteryGauge() {
+  const x = 60, y = OC.height - 60, radius = 40;
+  const startA = Math.PI*0.75, endA = Math.PI*2.25;
+  const fillA = startA + (endA-startA)*S.battery;
+  const col = S.battery > 0.5 ? '#00ff88' : S.battery > 0.25 ? '#ffaa00' : '#ff3355';
+
+  // Track
+  Ox.save();
+  Ox.strokeStyle='rgba(255,255,255,0.08)'; Ox.lineWidth=6;
+  Ox.beginPath(); Ox.arc(x,y,radius,startA,endA); Ox.stroke();
+
+  // Fill
+  Ox.strokeStyle=col; Ox.lineWidth=6;
+  Ox.shadowBlur=12; Ox.shadowColor=col;
+  Ox.beginPath(); Ox.arc(x,y,radius,startA,fillA); Ox.stroke();
+
+  // Text
+  Ox.shadowBlur=0;
+  Ox.font='bold 11px Courier New';
+  Ox.textAlign='center'; Ox.textBaseline='middle';
+  Ox.fillStyle=col;
+  Ox.fillText((S.battery*100).toFixed(0)+'%', x, y);
+  Ox.font='7px Courier New'; Ox.fillStyle='rgba(255,255,255,0.35)';
+  Ox.fillText('BATTERY', x, y+16);
+  Ox.restore();
+}
+
+// ─── OFFSPRING ────────────────────────────────────────────────────────────────
+function spawnOffspring(px, py) {
+  const a = Math.random()*Math.PI*2, d = 140;
+  S.offspring.push({
+    x: px+Math.cos(a)*d, y: py+Math.sin(a)*d,
+    vx: Math.cos(a)*1.8, vy: Math.sin(a)*1.8,
+    age: 0, maxAge: 240, r: 18
+  });
+}
+
+function drawOffspring() {
+  S.offspring = S.offspring.filter(o => {
+    o.age++; o.x+=o.vx; o.y+=o.vy; o.vx*=0.98; o.vy*=0.98;
+    const alpha = 1 - o.age/o.maxAge;
+    const r = o.r*(0.15+0.85*(o.age/o.maxAge));
+    Ox.save();
+    Ox.globalAlpha=alpha; Ox.shadowBlur=12; Ox.shadowColor='#00f5ff';
+    const g = Ox.createRadialGradient(o.x,o.y,0,o.x,o.y,r);
+    g.addColorStop(0,'rgba(0,200,255,0.7)');
+    g.addColorStop(1,'rgba(0,60,150,0)');
+    Ox.fillStyle=g;
+    Ox.beginPath(); Ox.arc(o.x,o.y,r,0,Math.PI*2); Ox.fill();
+    Ox.restore();
+    return o.age < o.maxAge;
+  });
+}
+
+// ─── COGNITION ────────────────────────────────────────────────────────────────
+function tickNeurons() {
+  const inputs = [S.life.s, S.life.n, S.vitals.energy, S.life.r, S.life.g];
+  const inputLayer = neurons.filter(n=>n.layer===0);
+  inputLayer.forEach((n,i)=>{ n.act = inputs[i]??0.2; });
+
+  for (let li=1;li<4;li++) {
+    neurons.filter(n=>n.layer===li).forEach(n=>{
+      let sum = n.bias;
+      synapses.filter(s=>s.to===n).forEach(s=>{ sum+=s.from.act*s.w; });
+      n.act = 1/(1+Math.exp(-sum));
+    });
+  }
+  synapses.forEach(s=>{
+    s.w += (Math.random()-0.5)*0.004;
+    s.w = Math.max(-2, Math.min(2, s.w));
+  });
+  if (T % 12 === 0) {
+    const active = synapses.filter(s=>Math.abs(s.w)>0.4&&s.from.act>0.45);
+    if (active.length) {
+      const syn = active[Math.floor(Math.random()*active.length)];
+      syn.pulses.push({t:0, speed:0.022+Math.random()*0.028});
+    }
+  }
+  synapses.forEach(s=>{
+    s.pulses = s.pulses.filter(p=>{ p.t+=p.speed; return p.t<1; });
+  });
+}
+
+function drawCognition() {
+  const W=CC.width, H=CC.height;
+  Cx.clearRect(0,0,W,H);
+  Cx.fillStyle='rgba(0,0,0,0.97)'; Cx.fillRect(0,0,W,H);
+
+  // Grid
+  Cx.strokeStyle='rgba(0,245,255,0.04)'; Cx.lineWidth=0.5;
+  for(let x=0;x<W;x+=18){Cx.beginPath();Cx.moveTo(x,0);Cx.lineTo(x,H);Cx.stroke();}
+  for(let y=0;y<H;y+=18){Cx.beginPath();Cx.moveTo(0,y);Cx.lineTo(W,y);Cx.stroke();}
+
+  // Synapses
+  synapses.forEach(s=>{
+    const alpha = Math.abs(s.w)*0.28*s.from.act;
+    if(alpha<0.025) return;
+    const excit = s.w>0;
+    Cx.beginPath();
+    Cx.moveTo(s.from.x,s.from.y); Cx.lineTo(s.to.x,s.to.y);
+    Cx.strokeStyle = excit?`rgba(0,245,255,${alpha})`:`rgba(255,0,80,${alpha})`;
+    Cx.lineWidth = Math.abs(s.w)*0.75;
+    Cx.stroke();
+    s.pulses.forEach(p=>{
+      const px=s.from.x+(s.to.x-s.from.x)*p.t;
+      const py=s.from.y+(s.to.y-s.from.y)*p.t;
+      Cx.save();
+      Cx.shadowBlur=10; Cx.shadowColor=excit?'#00f5ff':'#ff0050';
+      Cx.fillStyle=excit?`rgba(0,245,255,${1-p.t})`:`rgba(255,0,80,${1-p.t})`;
+      Cx.beginPath(); Cx.arc(px,py,3.5,0,Math.PI*2); Cx.fill();
+      Cx.restore();
+    });
+  });
+
+  // Neurons
+  neurons.forEach(n=>{
+    const r = 5 + n.act*7;
+    Cx.save();
+    Cx.shadowBlur = 14*n.act; Cx.shadowColor=n.color;
+    const g=Cx.createRadialGradient(n.x,n.y,0,n.x,n.y,r);
+    g.addColorStop(0,n.color); g.addColorStop(1,'rgba(0,0,0,0)');
+    Cx.fillStyle=g;
+    Cx.beginPath(); Cx.arc(n.x,n.y,r,0,Math.PI*2); Cx.fill();
+    Cx.strokeStyle=n.color; Cx.lineWidth=1;
+    Cx.globalAlpha=0.35+n.act*0.65;
+    Cx.beginPath(); Cx.arc(n.x,n.y,r,0,Math.PI*2); Cx.stroke();
+    Cx.restore();
+  });
+
+  // Layer labels
+  const labels=['SENSORY','PROCESS','MEMORY','MOTOR'];
+  const lx=[0.10,0.37,0.63,0.90];
+  const lc=['#00ff88','#00f5ff','#ff00cc','#ffaa00'];
+  Cx.font='7px Courier New'; Cx.textAlign='center';
+  labels.forEach((l,i)=>{
+    Cx.fillStyle=lc[i]; Cx.globalAlpha=0.5;
+    Cx.fillText(l,W*lx[i],H-4);
+  });
+  Cx.globalAlpha=1;
+
+  // Dominant behavior label
+  const out = neurons.filter(n=>n.layer===3);
+  let maxA=0,maxI=0;
+  out.forEach((n,i)=>{ if(n.act>maxA){maxA=n.act;maxI=i;} });
+  const behaviors=['FORAGING','EVADING','RESTING','REPRODUCING'];
+  const bcols=['#00ff88','#ff3355','#4488ff','#ff00cc'];
+  Cx.font='bold 10px Courier New'; Cx.textAlign='center';
+  Cx.fillStyle=bcols[maxI]; Cx.shadowBlur=10; Cx.shadowColor=bcols[maxI];
+  Cx.fillText(`▶ ${behaviors[maxI]}`, W/2, 13);
+  Cx.shadowBlur=0;
+}
+
+// ─── GRAPHS ───────────────────────────────────────────────────────────────────
+function pushHist() {
+  const keys = Object.keys(S.hist);
+  const vals = [S.life.m,S.life.r,S.life.s,S.life.g,S.life.p,S.life.e,S.life.n];
+  keys.forEach((k,i)=>{
+    S.hist[k].push(vals[i]+(Math.random()-0.5)*0.012);
+    if(S.hist[k].length>150) S.hist[k].shift();
+  });
+}
+
+function drawGraph(gid, key, col) {
+  const canvas = document.getElementById(gid);
+  const ctx = GCTX[gid];
+  const W=canvas.width, H=canvas.height;
+  const data=S.hist[key];
+  if(!W||!H) return;
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle='rgba(255,255,255,0.04)'; ctx.lineWidth=0.5;
+  [0.25,0.5,0.75].forEach(v=>{
+    ctx.beginPath(); ctx.moveTo(0,H*(1-v)); ctx.lineTo(W,H*(1-v)); ctx.stroke();
+  });
+
+  if(data.length<2) return;
+
+  // Fill
+  ctx.beginPath(); ctx.moveTo(0,H);
+  data.forEach((v,i)=>{ ctx.lineTo(i/(data.length-1)*W, H-v*H); });
+  ctx.lineTo(W,H); ctx.closePath();
+  const fill=ctx.createLinearGradient(0,0,0,H);
+  fill.addColorStop(0,col+'44'); fill.addColorStop(1,col+'00');
+  ctx.fillStyle=fill; ctx.fill();
+
+  // Line
+  ctx.beginPath(); ctx.shadowBlur=5; ctx.shadowColor=col;
+  ctx.strokeStyle=col; ctx.lineWidth=1.5;
+  data.forEach((v,i)=>{
+    const x=i/(data.length-1)*W, y=H-v*H;
+    i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  });
+  ctx.stroke(); ctx.shadowBlur=0;
+
+  // Current value
+  const cur = data[data.length-1];
+  const valEl = document.getElementById(gid.replace('g','gv-').replace('gv-m','gv-m'));
+  // map gids to gv ids
+  const valMap={gm:'gv-m',gr:'gv-r',gs:'gv-s',gg:'gv-g',gp:'gv-p',ge:'gv-e',gn:'gv-n'};
+  const ve = document.getElementById(valMap[gid]);
+  if(ve){ ve.textContent=(cur*100).toFixed(1)+'%'; ve.style.color=cur>0.65?'#00ff88':cur>0.35?'#ffaa00':'#ff3355'; }
+}
+
+// ─── AI THOUGHTS (GROQ) ───────────────────────────────────────────────────────
+let aiCooling = false;
+
+async function fetchAIThought() {
+  if(aiCooling) return null;
+  aiCooling = true;
+  const dot = document.getElementById('ai-dot');
+  const statusEl = document.getElementById('ai-status-text');
+  dot.classList.add('active');
+  statusEl.textContent = 'GROQ AI — GENERATING...';
+
+  const ctx = `Battery:${(S.battery*100).toFixed(0)}% | Energy:${(S.vitals.energy*100).toFixed(0)}% | Sensitivity:${(S.life.s*100).toFixed(0)}% | Nutrition:${(S.life.n*100).toFixed(0)}% | Reproduction:${(S.life.p*100).toFixed(0)}% | Growth:${(S.life.g*100).toFixed(0)}% | O2:${(S.vitals.o2*100).toFixed(0)}% | ATP:${(S.vitals.atp*100).toFixed(0)}%`;
+
+  try {
+    const res = await fetch(GROQ_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':`Bearer ${GROQ_KEY}`},
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        max_tokens: 55,
+        temperature: 0.9,
+        messages:[{
+          role:'system',
+          content:'You are AXIOM-1, the world\'s first digital living organism. You have cognition. Generate one brief internal thought (10-22 words) using precise biological/biochemical terminology based on your current state. Output ONLY the thought, nothing else. No quotes, no explanation.'
+        },{
+          role:'user',
+          content:`Current organism state: ${ctx}. Generate your internal cognitive thought right now.`
+        }]
+      })
+    });
+    const data = await res.json();
+    dot.classList.remove('active');
+    if(res.ok && data.choices && data.choices[0]) {
+      statusEl.textContent = `GROQ AI — ${GROQ_MODEL.toUpperCase()} · ONLINE`;
+      statusEl.style.color = '#00ff88';
+      setTimeout(()=>{ aiCooling=false; }, 6000);
+      return data.choices[0].message.content.trim();
+    }
+    /* API responded but rejected the request (e.g. invalid key) */
+    const errMsg = data?.error?.message || `HTTP ${res.status}`;
+    statusEl.textContent = `GROQ AI — OFFLINE (${errMsg.slice(0,40)})`;
+    statusEl.style.color = '#ff3355';
+    console.warn('Groq API error:', data);
+  } catch(e) {
+    dot.classList.remove('active');
+    statusEl.textContent = 'GROQ AI — NETWORK ERROR · USING LOCAL';
+    statusEl.style.color = '#ffaa00';
+    console.warn('Groq fetch failed:', e);
+  }
+  setTimeout(()=>{ aiCooling=false; }, 4000);
+  return null;
+}
+
+// Fallback template thoughts
+const fallbackThoughts = [
+  ()=>`Nutrient gradient detected — chemoreceptors at ${Math.floor(Math.random()*360)}° firing`,
+  ()=>`Mitochondrial ATP output: ${(2.8+Math.random()*1.4).toFixed(2)} mmol/L/s — optimal`,
+  ()=>`Membrane potential stable at ${(-68+Math.random()*8).toFixed(1)} mV`,
+  ()=>`Cytoplasmic streaming velocity ${(0.6+Math.random()*1.8).toFixed(2)} μm/s — locomotion active`,
+  ()=>`DNA integrity scan: ${(99.1+Math.random()*0.9).toFixed(2)}% — no mutations detected`,
+  ()=>`Endocytosis event — ${Math.floor(Math.random()*4)+1} nutrient vesicles internalized`,
+  ()=>`Osmotic pressure ${(285+Math.random()*15).toFixed(0)} mOsm/kg — homeostasis maintained`,
+  ()=>`Calcium ion wave amplitude: ${(0.15+Math.random()*0.4).toFixed(3)} mM — signaling cascade`,
+  ()=>`Protein synthesis: ribosomal complex at ${(1100+Math.random()*600).toFixed(0)} aa/min`,
+  ()=>`Threat assessment complete — environmental pH ${(6.9+Math.random()*0.4).toFixed(2)} nominal`,
+  ()=>`Battery coupling active — energy flux ${(S.battery*100).toFixed(0)}% → all life functions`,
+  ()=>`Growth factor pathway activated — cell expansion ${(S.life.g*100).toFixed(1)}% complete`,
+  ()=>`Exocytosis: waste efflux pump cleared ${Math.floor(Math.random()*8)+2} vesicles`,
+  ()=>`Reproductive viability index: ${(S.life.p*100).toFixed(0)}% — ${S.life.p>0.7?'approaching division':'developing'}`,
+  ()=>`Flagellar torque ${(120+Math.random()*60).toFixed(0)} pN·nm — directional chemotaxis`,
+];
+
+async function generateThought() {
+  // Try AI first, fall back to template
+  const aiText = await fetchAIThought();
+  addThought(aiText ?? fallbackThoughts[Math.floor(Math.random()*fallbackThoughts.length)](), !!aiText);
+}
+
+function addThought(text, isAI=false) {
+  const box = document.getElementById('thought-box');
+  const t = (T/60).toFixed(1);
+  const div = document.createElement('div');
+  div.className = 'tentry' + (isAI?' ai-thought':'');
+  div.innerHTML = `<span class="ttime">[${t}s]</span>${isAI?'<span class="ai-tag">AI▸</span>':''}${text}`;
+  box.insertBefore(div, box.firstChild);
+  while(box.children.length > 9) box.removeChild(box.lastChild);
+}
+
+// ─── HUD ──────────────────────────────────────────────────────────────────────
+function updateHUD() {
+  document.getElementById('hgen').textContent = String(S.org.gen).padStart(3,'0');
+  document.getElementById('hage').textContent = (T/60).toFixed(1)+'s';
+  document.getElementById('hiq').textContent = (810+S.vitals.neural*100+Math.sin(T*0.07)*18).toFixed(1);
+  document.getElementById('hcoh').textContent = (96.5+Math.sin(T*0.05)*2.5).toFixed(1)+'%';
+  document.getElementById('hoff').textContent = totalOffspring;
+
+  const batPct = (S.battery*100).toFixed(0)+'%';
+  document.getElementById('bat-pct').textContent = batPct;
+  const batCol = S.battery>0.5?'#00ff88':S.battery>0.25?'#ffaa00':'#ff3355';
+  document.getElementById('bat-fill').style.width = batPct;
+  document.getElementById('bat-fill').style.background = batCol;
+  document.getElementById('bat-fill').style.boxShadow = `0 0 8px ${batCol}`;
+
+  const setVbar=(id,v,col)=>{
+    const f=document.getElementById('vb-'+id), t=document.getElementById('vv-'+id);
+    if(f) f.style.width=(v*100).toFixed(0)+'%';
+    if(t) { t.textContent=(v*100).toFixed(0)+'%'; t.style.color=v>0.6?'#00ff88':v>0.3?'#ffaa00':'#ff3355'; }
+  };
+  setVbar('energy',S.vitals.energy);
+  setVbar('o2',S.vitals.o2);
+  setVbar('atp',S.vitals.atp);
+  setVbar('waste',S.vitals.waste);
+  setVbar('neural',S.vitals.neural);
+}
+
+// ─── ORGANELLE LABELS ────────────────────────────────────────────────────────
+function drawLabels() {
+  const org = S.org;
+  const R = org.baseR + S.life.g*15;
+  const CR = R + Math.sin(T*0.05)*4;
+  if(!S.showLabels) return;
+
+  function label(lx, ly, tx, ty, text, col) {
+    Ox.save();
+    Ox.strokeStyle = col+'88'; Ox.lineWidth = 0.8;
+    Ox.setLineDash([3,3]);
+    Ox.beginPath(); Ox.moveTo(lx, ly); Ox.lineTo(tx, ty); Ox.stroke();
+    Ox.setLineDash([]);
+    Ox.fillStyle = col; Ox.font = '9px Courier New';
+    Ox.textAlign = tx > lx ? 'left' : 'right';
+    Ox.shadowBlur = 6; Ox.shadowColor = col;
+    Ox.fillText(text, tx + (tx > lx ? 4 : -4), ty + 3);
+    Ox.restore();
+  }
+
+  // Nucleus (center)
+  label(org.x, org.y - 22, org.x - CR*0.85, org.y - CR*0.65, 'NUCLEUS (DNA)', '#ff00cc');
+  // Mitochondria (top-right organelle ~i=1)
+  const mAngle1 = (1/5)*Math.PI*2 + T*0.009;
+  const mr1 = CR*0.46;
+  label(org.x+Math.cos(mAngle1)*mr1, org.y+Math.sin(mAngle1)*mr1,
+        org.x+CR*0.95, org.y - CR*0.3, 'MITOCHONDRIA', '#ffaa00');
+  // Membrane (rightmost point)
+  label(org.x + CR*0.98, org.y, org.x + CR*1.35, org.y, 'CELL MEMBRANE', '#00f5ff');
+  // Vacuole
+  const va = T*0.006, vrd = CR*0.38;
+  label(org.x+Math.cos(va)*vrd, org.y+Math.sin(va)*vrd,
+        org.x - CR*1.1, org.y + CR*0.5, 'VACUOLE', '#00ffaa');
+  // Flagella label
+  label(org.x+Math.cos(Math.PI*1.3)*CR, org.y+Math.sin(Math.PI*1.3)*CR,
+        org.x - CR*1.3, org.y - CR*0.2, 'FLAGELLA', '#00f5ff');
+  // Ribosome (one of the small dots, i=3)
+  const rbA = (3/12)*Math.PI*2 + Math.sin(T*0.012+3)*0.25;
+  const rbR = CR*(0.18+(3%3)*0.13)+Math.sin(T*0.065+3*2)*5;
+  label(org.x+Math.cos(rbA)*rbR, org.y+Math.sin(rbA)*rbR,
+        org.x + CR*0.7, org.y + CR*0.8, 'RIBOSOME', '#ffffff');
+}
+
+// ─── EEG BRAINWAVE ───────────────────────────────────────────────────────────
+const eegBuf = Array(300).fill(0);
+function tickEEG() {
+  const out = neurons.filter(n=>n.layer===3);
+  const avgAct = out.reduce((a,n)=>a+n.act,0)/Math.max(1,out.length);
+  // EEG value: neural activity + oscillations + spikes
+  const base = avgAct * 0.6 + Math.sin(T*0.18)*0.15 + Math.sin(T*0.41)*0.08;
+  const spike = S.life.s > 0.5 ? Math.random()*0.8 : 0;
+  eegBuf.push(base + spike + (Math.random()-0.5)*0.06);
+  if(eegBuf.length > 300) eegBuf.shift();
+}
+
+function drawEEG() {
+  const W = EC.width, H = EC.height;
+  if(!W||!H) return;
+  Ex.clearRect(0,0,W,H);
+  Ex.fillStyle='rgba(0,0,0,0.6)'; Ex.fillRect(0,0,W,H);
+
+  // Center line
+  Ex.strokeStyle='rgba(0,245,255,0.08)'; Ex.lineWidth=0.5;
+  Ex.beginPath(); Ex.moveTo(0,H/2); Ex.lineTo(W,H/2); Ex.stroke();
+
+  const slice = Math.min(eegBuf.length, W);
+  const offset = eegBuf.length - slice;
+  Ex.beginPath();
+  Ex.strokeStyle='#00f5ff'; Ex.lineWidth=1.2;
+  Ex.shadowBlur=4; Ex.shadowColor='#00f5ff';
+  for(let i=0;i<slice;i++) {
+    const x = i/(slice-1)*W;
+    const v = eegBuf[offset+i];
+    const y = H/2 - v*(H*0.45);
+    i===0 ? Ex.moveTo(x,y) : Ex.lineTo(x,y);
+  }
+  Ex.stroke(); Ex.shadowBlur=0;
+
+  // Current value dot
+  const last = eegBuf[eegBuf.length-1];
+  Ex.fillStyle='#00f5ff'; Ex.shadowBlur=8; Ex.shadowColor='#00f5ff';
+  Ex.beginPath(); Ex.arc(W-2, H/2-last*(H*0.45), 2.5, 0, Math.PI*2); Ex.fill();
+  Ex.shadowBlur=0;
+}
+
+// ─── CONTROLS ────────────────────────────────────────────────────────────────
+function ctrlFeed() {
+  for(let i=0;i<18;i++) spawnP('nutrient',
+    S.org.x+(Math.random()-0.5)*(OC.width*0.5),
+    S.org.y+(Math.random()-0.5)*(OC.height*0.5));
+  addThought('Exogenous nutrient injection detected — chemoreceptors overloaded');
+}
+function ctrlRecharge() {
+  S.battery = Math.min(1, S.battery+0.25);
+  S.vitals.energy = Math.min(1, S.vitals.energy+0.15);
+  addThought(`Emergency battery recharge — power restored to ${(S.battery*100).toFixed(0)}%`);
+}
+function ctrlStimulate() {
+  S.life.s = 1.0;
+  generateThought();
+  addThought('External electromagnetic pulse — full sensory activation cascade');
+}
+function ctrlStress() {
+  S.battery = Math.max(0.05, S.battery - 0.2);
+  S.vitals.o2 = Math.max(0.15, S.vitals.o2 - 0.15);
+  S.vitals.waste = Math.min(1, S.vitals.waste+0.2);
+  addThought('CRITICAL: Environmental stress — initiating emergency homeostasis protocols');
+}
+function ctrlPredator() {
+  /* spawn a hostile predator marker that drains energy */
+  S.predator = { x: Math.random()*OC.width, y: Math.random()*OC.height, life: 600, r: 30 };
+  S.vitals.energy = Math.max(0.08, S.vitals.energy - 0.18);
+  S.battery       = Math.max(0.05, S.battery       - 0.15);
+  S.life.s        = 1.0;
+  addThought('THREAT DETECTED — predator approach · fight-or-flight cascade activated');
+}
+function ctrlEpidemic() {
+  S.vitals.waste  = Math.min(1, S.vitals.waste + 0.45);
+  S.vitals.o2     = Math.max(0.10, S.vitals.o2 - 0.25);
+  S.life.e        = Math.min(1, S.life.e + 0.5);
+  S.battery       = Math.max(0.05, S.battery - 0.10);
+  addThought('PATHOGEN INTRUSION — immune response engaged · cytokine cascade');
+}
+function ctrlMutate() {
+  /* visible flash + tweak traits (do NOT shrink baseR — tickOrg recalculates it) */
+  TR.hue        = (TR.hue + (Math.random()-0.5)*60 + 360) % 360;
+  TR.aggression = Math.max(0.05, Math.min(1, TR.aggression + (Math.random()-0.5)*0.3));
+  TR.speed      = Math.max(0.05, Math.min(1, TR.speed      + (Math.random()-0.5)*0.3));
+  TR.size       = Math.max(0.10, Math.min(1, TR.size       + (Math.random()-0.5)*0.2));
+  S.life.g      = Math.min(1, S.life.g + 0.2);
+  S.life.s      = 1.0;
+  for (let i = 0; i < 20; i++)
+    spawnP('atp', S.org.x + (Math.random()-0.5)*120, S.org.y + (Math.random()-0.5)*120);
+  addThought('⚛ DNA mutation event — chromosomal rearrangement · phenotype shifting');
+}
+
+/* ── DEAD STATE ── */
+function checkDeath() {
+  if (S.vitals.energy <= 0.04 || S.battery <= 0.02) {
+    if (!S.dead) {
+      S.dead = true;
+      const overlay = document.getElementById('dead-overlay');
+      if (overlay) overlay.classList.add('show');
+      const badge = document.querySelector('.alive-badge');
+      if (badge) badge.classList.add('dead');
+      const txt = document.querySelector('.alive-text');
+      if (txt) txt.textContent = 'ORGANISM DECEASED';
+      const stateLabel = document.getElementById('state-label');
+      if (stateLabel) { stateLabel.textContent='✕ DECEASED ✕'; stateLabel.style.color='#ff3355'; stateLabel.style.textShadow='0 0 10px #ff3355'; }
+      addThought('▣ Cellular metabolism halted — final apoptotic cascade complete');
+    }
+  }
+}
+
+// ─── BACKGROUND ───────────────────────────────────────────────────────────────
+function drawBG() {
+  Ox.fillStyle='rgba(0,0,0,0.28)';
+  Ox.fillRect(0,0,OC.width,OC.height);
+  Ox.strokeStyle='rgba(0,245,255,0.025)'; Ox.lineWidth=0.5;
+  const gs=38;
+  for(let x=0;x<OC.width;x+=gs){Ox.beginPath();Ox.moveTo(x,0);Ox.lineTo(x,OC.height);Ox.stroke();}
+  for(let y=0;y<OC.height;y+=gs){Ox.beginPath();Ox.moveTo(0,y);Ox.lineTo(OC.width,y);Ox.stroke();}
+  const sy=(T*1.8)%OC.height;
+  const sg=Ox.createLinearGradient(0,sy-25,0,sy+25);
+  sg.addColorStop(0,'rgba(0,245,255,0)');
+  sg.addColorStop(0.5,'rgba(0,245,255,0.025)');
+  sg.addColorStop(1,'rgba(0,245,255,0)');
+  Ox.fillStyle=sg; Ox.fillRect(0,sy-25,OC.width,50);
+}
+
+// ─── MAIN LOOP ────────────────────────────────────────────────────────────────
+let inited = false;
+function loop() {
+  T++;
+  if(!inited && OC.width>10){
+    S.org.x = OC.width/2; S.org.y = OC.height/2;
+    S.org.tx = OC.width/2; S.org.ty = OC.height/2;
+    initParticles(); inited=true;
+  }
+  if(T%100===0) resize();
+
+  if (S.dead) {
+    /* frozen state — draw a faded organism but no movement/sim */
+    drawBG();
+    drawParticles();    // still drift but no spawn
+    drawOrg();          // draw last frame organism faded
+    drawCognition(); drawEEG();
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  drawBG();
+  tickParticles(); drawParticles();
+  tickOrg(); drawOrg(); drawLabels(); drawOffspring();
+  tickNeurons(); tickEEG(); drawCognition(); drawEEG();
+  pushHist();
+  const gmap=[['gm','m'],['gr','r'],['gs','s'],['gg','g'],['gp','p'],['ge','e'],['gn','n']];
+  gmap.forEach(([gid,key])=>drawGraph(gid,key,GCOLS[key]));
+  if(T%5===0) updateHUD();
+  if(T===1||T%300===0) generateThought();
+  checkDeath();
+  requestAnimationFrame(loop);
+}
+
+// ─── EVENTS ───────────────────────────────────────────────────────────────────
+document.addEventListener('mousemove',e=>{
+  const r=OC.getBoundingClientRect();
+  mouseX=e.clientX-r.left; mouseY=e.clientY-r.top;
+  const dist=Math.hypot(mouseX-S.org.x, mouseY-S.org.y);
+  S.showLabels = dist < (S.org.baseR + S.life.g*15 + 40);
+});
+document.addEventListener('click',e=>{
+  const r=OC.getBoundingClientRect();
+  const cx=e.clientX-r.left, cy=e.clientY-r.top;
+  if(cx>0&&cy>0&&cx<OC.width&&cy<OC.height){
+    for(let i=0;i<10;i++) spawnP('nutrient',cx+(Math.random()-0.5)*50,cy+(Math.random()-0.5)*50);
+    S.life.s=1.0;
+    addThought(`External stimulus at (${cx.toFixed(0)},${cy.toFixed(0)}) — threat-level LOW, curiosity HIGH`);
+  }
+});
+
+// ─── BOOT ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load',()=>{
+  setTimeout(()=>{ resize(); loop(); }, 120);
+});
+</script>
+</body>
+</html>

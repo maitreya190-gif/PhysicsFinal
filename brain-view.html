@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GENESIS — Brain Simulation</title>
+<link rel="stylesheet" href="genesis-styles.css?v=3">
+<script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<style>
+/* ───── BASE ─────
+   Minimal monochrome: pure black background, white text, subtle greys.
+   Region colors are muted (still distinguishable but not neon). */
+html,body{
+  height:auto !important;
+  min-height:100vh !important;
+  overflow-x:hidden !important;
+  overflow-y:auto !important;
+  background:#000;
+  font-size:15px;
+  color:#fff;
+}
+
+/* override any flashy text-shadow that leaks from genesis-styles.css */
+.genesis-logo-title,.genesis-logo-sub,.hstat-val,.alive-text,.hstat-label{
+  text-shadow:none !important; color:#fff !important;
+}
+
+#layout{
+  display:flex;
+  flex-direction:column;
+  min-height:100vh;
+}
+
+#middle{
+  display:grid;
+  grid-template-columns:380px 1fr 420px;
+  min-height:700px;
+}
+@media (max-width: 1400px) {
+  #middle { grid-template-columns: 340px 1fr 380px; }
+}
+
+.panel{background:#000;border-right:1px solid rgba(255,255,255,0.10);
+       display:flex;flex-direction:column;}
+.panel:last-child{border-right:none;}
+
+/* ───── LEFT: equations + controls ───── */
+#left{padding:0;}
+.eq-block{padding:18px 20px;border-bottom:1px solid rgba(255,255,255,0.08);}
+.eq-title{font-size:13px;letter-spacing:3px;color:rgba(255,255,255,0.55);font-weight:700;
+  margin-bottom:14px;text-transform:uppercase;}
+.eq-line{font-size:16px;line-height:1.85;letter-spacing:1.2px;color:#fff;
+  font-family:'Cambria Math',Cambria,serif;margin:5px 0;}
+.eq-line .var{color:#fff;font-weight:700;}
+.eq-line .num{color:#fff;font-weight:700;}
+.eq-line .spike{color:#fff;font-weight:700;}
+.eq-cond{font-size:13px;color:rgba(255,255,255,0.65);margin-top:10px;letter-spacing:2px;font-weight:700;}
+
+#param-block{padding:16px 20px;border-bottom:1px solid rgba(255,255,255,0.08);}
+.param-row{display:flex;justify-content:space-between;font-size:14px;margin:7px 0;letter-spacing:1.5px;}
+.param-row .label{opacity:0.50;font-weight:700;}
+.param-row .val{color:#fff;font-weight:900;}
+
+#stim-block{padding:16px 20px;display:flex;flex-direction:column;gap:8px;}
+.stim-title{font-size:13px;letter-spacing:3px;color:rgba(255,255,255,0.55);font-weight:700;
+  margin-bottom:10px;text-transform:uppercase;}
+.stim-btn{font-family:var(--font);font-size:13px;letter-spacing:2.2px;padding:11px 14px;
+  border-radius:2px;cursor:pointer;text-transform:uppercase;font-weight:700;
+  transition:background .15s,border-color .15s;text-align:left;
+  background:rgba(255,255,255,0.04);
+  border:1px solid rgba(255,255,255,0.18);
+  color:#fff;}
+.stim-btn:hover{background:rgba(255,255,255,0.10);border-color:rgba(255,255,255,0.40);}
+
+/* ───── CENTER: 3D brain ───── */
+#center{position:relative;background:#000;}
+#brain-canvas{width:100%;height:100%;display:block;cursor:grab;}
+#brain-canvas:active{cursor:grabbing;}
+#brain-info{position:absolute;top:14px;left:14px;font-size:12px;letter-spacing:1.8px;
+  color:rgba(255,255,255,0.65);background:rgba(0,0,0,0.6);padding:9px 14px;border-radius:2px;
+  border:1px solid rgba(255,255,255,0.10);}
+#brain-legend{position:absolute;bottom:14px;left:14px;font-size:12px;letter-spacing:1.2px;
+  background:rgba(0,0,0,0.75);padding:11px 14px;border-radius:2px;
+  border:1px solid rgba(255,255,255,0.10);color:rgba(255,255,255,0.85);}
+.legend-row{display:flex;align-items:center;gap:9px;margin:4px 0;font-weight:700;}
+.legend-row span{color:rgba(255,255,255,0.85)!important;}
+.legend-dot{width:11px;height:11px;border-radius:50%;box-shadow:none!important;}
+
+/* ───── RIGHT: heatmap + neuron details ───── */
+#right{display:flex;flex-direction:column;}
+#heatmap-box{padding:16px 18px;border-bottom:1px solid rgba(255,255,255,0.08);}
+.section-title{font-size:13px;letter-spacing:3px;color:rgba(255,255,255,0.55);font-weight:700;
+  margin-bottom:12px;padding:0 0 6px 0;border-bottom:1px solid rgba(255,255,255,0.10);
+  text-transform:uppercase;}
+.region-row{display:flex;align-items:center;gap:10px;margin:9px 0;font-size:13px;}
+.region-name{min-width:120px;letter-spacing:1.5px;font-weight:700;font-size:13px;color:#fff;}
+.region-bar{flex:1;height:14px;background:rgba(255,255,255,0.05);border-radius:2px;
+  position:relative;overflow:hidden;border:1px solid rgba(255,255,255,0.08);}
+.region-fill{position:absolute;left:0;top:0;bottom:0;border-radius:2px;
+  transition:width .2s;box-shadow:none;}
+.region-hz{font-size:13px;width:70px;text-align:right;font-weight:900;letter-spacing:1px;color:#fff;}
+
+#neuron-detail{padding:16px 18px;flex:1;}
+.detail-row{display:flex;justify-content:space-between;font-size:14px;margin:7px 0;letter-spacing:1.2px;}
+.detail-row .label{opacity:0.50;font-weight:700;}
+.detail-row .val{font-weight:900;color:#fff;}
+.detail-row .val.warn{color:#fff;opacity:0.8;}
+.detail-row .val.spike{color:#fff;text-shadow:none;}
+
+/* ───── BOTTOM: raster + oscilloscope ───── */
+#bottom{display:flex;flex-direction:column;border-top:1px solid rgba(255,255,255,0.10);min-height:560px;}
+.scope-pane{display:flex;flex-direction:column;border-bottom:1px solid rgba(255,255,255,0.08);
+  position:relative;min-height:260px;}
+.scope-pane:last-child{border-bottom:none;}
+.scope-title{font-size:13px;letter-spacing:2.8px;color:rgba(255,255,255,0.65);font-weight:700;
+  padding:10px 18px;background:rgba(255,255,255,0.03);
+  border-bottom:1px solid rgba(255,255,255,0.08);
+  display:flex;justify-content:space-between;align-items:center;
+  text-transform:uppercase;}
+.scope-meta{font-size:11px;opacity:0.45;letter-spacing:1.2px;font-weight:700;color:#fff;}
+.scope-canvas{flex:1;display:block;width:100%;min-height:220px;}
+
+/* header overrides */
+.brain-hud-val{color:#fff!important;text-shadow:none!important;font-size:22px!important;}
+.genesis-header{height:80px!important;background:#000!important;
+  border-bottom:1px solid rgba(255,255,255,0.10)!important;}
+.genesis-logo-title{font-size:22px!important;letter-spacing:5px!important;}
+.genesis-logo-sub{font-size:11px!important;opacity:0.55;}
+.hstat-label{font-size:11px!important;opacity:0.55;}
+.alive-text{font-size:13px!important;letter-spacing:2px!important;}
+.alive-badge{background:rgba(255,255,255,0.04)!important;
+  border:1px solid rgba(255,255,255,0.20)!important;}
+.alive-badge .pulse-ring{background:#fff!important;box-shadow:none!important;
+  animation:none!important;}
+
+#back-btn{background:rgba(255,255,255,0.04)!important;
+  border:1px solid rgba(255,255,255,0.20)!important;color:#fff!important;}
+#back-btn:hover{background:rgba(255,255,255,0.10)!important;
+  border-color:rgba(255,255,255,0.40)!important;transform:none;}
+</style>
+</head>
+<body>
+
+<div id="layout">
+
+  <header class="genesis-header">
+    <div style="display:flex;align-items:center;gap:14px">
+      <button id="back-btn" onclick="goBackToOrg()"
+              style="font-family:var(--font);font-size:14px;letter-spacing:2.5px;
+                     padding:11px 18px;border:1px solid var(--cyan);border-radius:2px;
+                     background:rgba(0,245,255,0.1);color:var(--cyan);cursor:pointer;
+                     font-weight:700;transition:all .2s">
+        ← BACK TO ORGANISM
+      </button>
+      <div class="genesis-logo">
+        <div class="genesis-logo-title" id="h-title">🧠 BRAIN #?</div>
+        <div class="genesis-logo-sub">IZHIKEVICH MODEL · 80 NEURONS · 6 REGIONS · 3D NEUROPHYSICS</div>
+      </div>
+    </div>
+    <div class="hud-stats">
+      <div class="hstat"><div class="hstat-label">SIM TIME</div><div class="hstat-val brain-hud-val" id="h-time">0 ms</div></div>
+      <div class="hstat"><div class="hstat-label">TOTAL SPIKES</div><div class="hstat-val brain-hud-val" id="h-spikes">0</div></div>
+      <div class="hstat"><div class="hstat-label">MEAN RATE</div><div class="hstat-val brain-hud-val" id="h-rate">0 Hz</div></div>
+      <div class="hstat"><div class="hstat-label">SELECTED</div><div class="hstat-val brain-hud-val" id="h-sel">N0</div></div>
+    </div>
+    <div class="alive-badge">
+      <div class="pulse-ring" style="background:var(--magenta);box-shadow:0 0 0 0 rgba(255,0,204,0.7)"></div>
+      <div class="alive-text" style="color:var(--magenta)">BRAIN ACTIVE</div>
+    </div>
+  </header>
+
+  <div id="middle">
+
+    <!-- LEFT: equations + parameters + stim controls -->
+    <div class="panel" id="left">
+      <div class="eq-block">
+        <div class="eq-title">◈ IZHIKEVICH NEURON MODEL</div>
+        <div class="eq-line"><span class="var">dv/dt</span> = 0.04<span class="var">v</span>² + 5<span class="var">v</span> + 140 − <span class="var">u</span> + <span class="var">I</span></div>
+        <div class="eq-line"><span class="var">du/dt</span> = <span class="num">a</span>(<span class="num">b</span><span class="var">v</span> − <span class="var">u</span>)</div>
+        <div class="eq-cond">IF v ≥ 30 mV:  v ← <span style="color:var(--green)">c</span>,  u ← u + <span style="color:var(--green)">d</span>,  <span class="spike">⚡ SPIKE</span></div>
+      </div>
+
+      <div class="eq-block" id="live-eq">
+        <div class="eq-title">◈ LIVE VALUES · NEURON <span id="eq-nid">0</span></div>
+        <div class="eq-line">v = <span class="num" id="eq-v">-65.0</span> mV</div>
+        <div class="eq-line">u = <span class="num" id="eq-u">-13.0</span></div>
+        <div class="eq-line">I = <span class="num" id="eq-i">0.0</span> pA</div>
+        <div class="eq-line">dv/dt = <span class="num" id="eq-dv">0.0</span> mV/ms</div>
+        <div class="eq-line">du/dt = <span class="num" id="eq-du">0.0</span> 1/ms</div>
+      </div>
+
+      <div id="param-block">
+        <div class="eq-title" style="margin-bottom:8px">◈ NEURON PARAMETERS</div>
+        <div class="param-row"><span class="label">TYPE</span><span class="val" id="p-type">RS</span></div>
+        <div class="param-row"><span class="label">a</span><span class="val" id="p-a">0.02</span></div>
+        <div class="param-row"><span class="label">b</span><span class="val" id="p-b">0.20</span></div>
+        <div class="param-row"><span class="label">c (mV)</span><span class="val" id="p-c">-65</span></div>
+        <div class="param-row"><span class="label">d</span><span class="val" id="p-d">8</span></div>
+        <div class="param-row"><span class="label">THRESHOLD</span><span class="val">+30 mV</span></div>
+        <div class="param-row"><span class="label">REGION</span><span class="val" id="p-region">SENSORY</span></div>
+      </div>
+
+      <div id="stim-block">
+        <div class="stim-title">◈ STIMULATION CONTROLS</div>
+        <button class="stim-btn visual"  onclick="stim('sensory',16,120)">👁 VISUAL STIMULUS</button>
+        <button class="stim-btn threat"  onclick="stim('amygdala',22,160)">⚠ THREAT PULSE</button>
+        <button class="stim-btn reward"  onclick="stim('pfc',16,140)">★ REWARD SIGNAL</button>
+        <button class="stim-btn tonic"   onclick="toggleTonic()" id="tonic-btn">⚡ TONIC: ON</button>
+        <button class="stim-btn rot"     onclick="toggleAutoRot()" id="rot-btn">⟳ AUTO-ROTATE: ON</button>
+        <button class="stim-btn reset"   onclick="resetBrain()">↻ RESET STATE</button>
+      </div>
+    </div>
+
+    <!-- CENTER: 3D brain canvas -->
+    <div class="panel" id="center" style="border-right:1px solid var(--border2)">
+      <canvas id="brain-canvas"></canvas>
+      <div id="brain-info">🖱 DRAG TO ROTATE · SCROLL TO ZOOM</div>
+      <div id="brain-legend">
+        <div class="legend-row"><div class="legend-dot" style="background:#00ff88;box-shadow:0 0 8px #00ff88"></div><span style="color:#00ff88">SENSORY CORTEX (RS)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#ff3355;box-shadow:0 0 8px #ff3355"></div><span style="color:#ff3355">AMYGDALA (IB)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#00f5ff;box-shadow:0 0 8px #00f5ff"></div><span style="color:#00f5ff">HIPPOCAMPUS (RS)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#ffaa00;box-shadow:0 0 8px #ffaa00"></div><span style="color:#ffaa00">PREFRONTAL CORTEX (CH)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#ff00cc;box-shadow:0 0 8px #ff00cc"></div><span style="color:#ff00cc">MOTOR CORTEX (FS)</span></div>
+        <div class="legend-row"><div class="legend-dot" style="background:#aa44ff;box-shadow:0 0 8px #aa44ff"></div><span style="color:#aa44ff">CEREBELLUM (LTS)</span></div>
+      </div>
+    </div>
+
+    <!-- RIGHT: heatmap + neuron detail -->
+    <div class="panel" id="right">
+      <div id="heatmap-box">
+        <div class="section-title">◈ REGION ACTIVITY HEATMAP</div>
+        <div id="heatmap-rows"></div>
+      </div>
+      <div id="neuron-detail">
+        <div class="section-title">◈ SELECTED NEURON</div>
+        <div class="detail-row"><span class="label">NEURON ID</span><span class="val" id="d-id">0</span></div>
+        <div class="detail-row"><span class="label">REGION</span><span class="val" id="d-region">—</span></div>
+        <div class="detail-row"><span class="label">CLASS</span><span class="val" id="d-class">RS</span></div>
+        <div class="detail-row"><span class="label">V_m (mV)</span><span class="val" id="d-v">-65.0</span></div>
+        <div class="detail-row"><span class="label">u (recovery)</span><span class="val" id="d-u">-13.0</span></div>
+        <div class="detail-row"><span class="label">I_input (pA)</span><span class="val" id="d-i">0.0</span></div>
+        <div class="detail-row"><span class="label">SPIKES</span><span class="val spike" id="d-spikes">0</span></div>
+        <div class="detail-row"><span class="label">FIRING RATE</span><span class="val" id="d-hz">0 Hz</span></div>
+        <div class="detail-row"><span class="label">SYNAPSES OUT</span><span class="val" id="d-syn">0</span></div>
+        <div class="detail-row"><span class="label">STATE</span><span class="val" id="d-state">RESTING</span></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- BOTTOM: raster + oscilloscope -->
+  <div id="bottom">
+    <div class="scope-pane">
+      <div class="scope-title">
+        <span>◈ SPIKE RASTER PLOT · ALL 80 NEURONS · LAST 1 SECOND</span>
+        <span class="scope-meta">Y: neuron ID · X: time (now at right edge)</span>
+      </div>
+      <canvas class="scope-canvas" id="raster-canvas"></canvas>
+    </div>
+    <div class="scope-pane">
+      <div class="scope-title">
+        <span>◈ MEMBRANE POTENTIAL OSCILLOSCOPE · NEURON <span id="scope-nid">0</span></span>
+        <span class="scope-meta">Y: V_m (-80 → +40 mV) · X: time (last 800 ms)</span>
+      </div>
+      <canvas class="scope-canvas" id="scope-canvas"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<script src="genesis-core.js?v=3"></script>
+<script>
+'use strict';
+
+/* ═════════════════ ORGANISM CONTEXT ════════════════════════════════════ */
+const urlId  = new URLSearchParams(location.search).get('id');
+const orgId  = urlId ? parseInt(urlId) : GenesisState.getSelected();
+const orgData = GenesisState.loadOrganism(orgId);
+document.getElementById('h-title').textContent = `🧠 BRAIN #${orgId}`;
+if (orgData) document.getElementById('h-title').style.color = `hsl(${orgData.traits.hue},100%,65%)`;
+
+function goBackToOrg() {
+  if (window.opener && !window.opener.closed) {
+    try { window.opener.focus(); } catch(e) {}
+  }
+  try { window.close(); } catch(e) {}
+  setTimeout(() => { if (!window.closed) window.location.href = `organism-view.html?id=${orgId}`; }, 100);
+}
+
+/* ═════════════════ CANVAS REFS ════════════════════════════════════════ */
+const BC = document.getElementById('brain-canvas');
+const RC = document.getElementById('raster-canvas');
+const SC = document.getElementById('scope-canvas');
+const Rx = RC.getContext('2d');
+const Sx = SC.getContext('2d');
+
+function sizeCanvases() {
+  const c = document.getElementById('center');
+  if (T3.renderer) {
+    const w = c.clientWidth, h = c.clientHeight;
+    T3.renderer.setSize(w, h, false);
+    T3.camera.aspect = w / h;
+    T3.camera.updateProjectionMatrix();
+  }
+  RC.width  = Math.max(400, RC.parentElement.clientWidth);
+  RC.height = Math.max(180, RC.parentElement.clientHeight - 42);
+  SC.width  = Math.max(400, SC.parentElement.clientWidth);
+  SC.height = Math.max(180, SC.parentElement.clientHeight - 42);
+}
+window.addEventListener('resize', sizeCanvases);
+
+/* ═════════════════ NEURON TYPES (Izhikevich, 2003) ════════════════════ */
+const NEURON_TYPES = {
+  RS:  { name:'REGULAR SPIKING',          a:0.02, b:0.20, c:-65, d:8  },
+  IB:  { name:'INTRINSICALLY BURSTING',   a:0.02, b:0.20, c:-55, d:4  },
+  CH:  { name:'CHATTERING',               a:0.02, b:0.20, c:-50, d:2  },
+  FS:  { name:'FAST SPIKING',             a:0.10, b:0.20, c:-65, d:2  },
+  LTS: { name:'LOW-THRESHOLD SPIKING',    a:0.02, b:0.25, c:-65, d:2  },
+};
+
+/* Region 3D layout — positioned inside the brain mesh.
+   Coordinates: x = lateral, y = dorsal-ventral, z = anterior-posterior (+ = front) */
+const REGIONS = {
+  sensory: { name:'SENSORY CORTEX',    type:'RS',  color:'#00ff88',
+             cx:0.5, cy:1.7, cz:-0.8, rx:1.5, ry:0.5, rz:1.2,
+             colorHex:0x00ff88, n:14 },
+  motor:   { name:'MOTOR CORTEX',      type:'FS',  color:'#ff00cc',
+             cx:0.3, cy:1.9, cz:0.8,  rx:1.4, ry:0.5, rz:1.0,
+             colorHex:0xff00cc, n:12 },
+  pfc:     { name:'PREFRONTAL CORTEX', type:'CH',  color:'#ffaa00',
+             cx:0.0, cy:0.9, cz:3.0,  rx:1.4, ry:1.0, rz:1.0,
+             colorHex:0xffaa00, n:12 },
+  hippo:   { name:'HIPPOCAMPUS',       type:'RS',  color:'#00f5ff',
+             cx:0.6, cy:-0.5, cz:-0.5, rx:0.8, ry:0.5, rz:1.0,
+             colorHex:0x00f5ff, n:12 },
+  amygdala:{ name:'AMYGDALA',          type:'IB',  color:'#ff3355',
+             cx:1.0, cy:-0.9, cz:1.4,  rx:0.6, ry:0.4, rz:0.6,
+             colorHex:0xff3355, n:10 },
+  cereb:   { name:'CEREBELLUM',        type:'LTS', color:'#aa44ff',
+             cx:0.0, cy:-2.0, cz:-3.5, rx:1.4, ry:0.7, rz:1.0,
+             colorHex:0xaa44ff, n:14 },
+};
+const REGION_KEYS = Object.keys(REGIONS);
+
+/* ═════════════════ NEURONS + SYNAPSES ═════════════════════════════════ */
+let neurons = [];
+let synapses = [];
+
+function buildNeurons() {
+  neurons = [];
+  REGION_KEYS.forEach(rk => {
+    const r = REGIONS[rk];
+    const params = NEURON_TYPES[r.type];
+    for (let i = 0; i < r.n; i++) {
+      /* random position within region ellipsoid (cube-root for uniform density) */
+      const u = Math.random()*2 - 1;
+      const phi = Math.random() * Math.PI * 2;
+      const rho = Math.cbrt(Math.random()) * 0.85;
+      const sinTheta = Math.sqrt(1 - u*u);
+      neurons.push({
+        id: neurons.length,
+        region: rk,
+        type: r.type,
+        a: params.a + (Math.random()-0.5)*0.005,
+        b: params.b + (Math.random()-0.5)*0.01,
+        c: params.c + (Math.random()-0.5)*1.5,
+        d: params.d + (Math.random()-0.5)*0.4,
+        v: -65 + Math.random()*8,
+        u: -13,
+        I: 0,
+        Iext: 0,
+        Istim: 0,
+        IstimDecay: 0,
+        spiked: false,
+        spikeCount: 0,
+        lastSpikeT: -1000,
+        x3: r.cx + sinTheta * Math.cos(phi) * r.rx * rho,
+        y3: r.cy + u * r.ry * rho,
+        z3: r.cz + sinTheta * Math.sin(phi) * r.rz * rho,
+        mesh: null,
+        history: new Array(800).fill(-65),
+      });
+    }
+  });
+}
+
+function buildSynapses() {
+  synapses = [];
+  const connections = [
+    { from:'sensory',  to:'hippo',    w:12, p:0.50 },
+    { from:'sensory',  to:'amygdala', w:14, p:0.50 },
+    { from:'sensory',  to:'pfc',      w:10, p:0.45 },
+    { from:'hippo',    to:'pfc',      w:12, p:0.50 },
+    { from:'hippo',    to:'amygdala', w:8,  p:0.35 },
+    { from:'amygdala', to:'pfc',      w:13, p:0.50 },
+    { from:'amygdala', to:'hippo',    w:7,  p:0.35 },
+    { from:'amygdala', to:'motor',    w:18, p:0.55 },
+    { from:'pfc',      to:'motor',    w:14, p:0.55 },
+    { from:'motor',    to:'cereb',    w:11, p:0.55 },
+    { from:'cereb',    to:'motor',    w:-9, p:0.50 },
+    { from:'sensory',  to:'cereb',    w:8,  p:0.30 },
+    { from:'pfc',      to:'sensory',  w:6,  p:0.25 },
+    { from:'cereb',    to:'pfc',      w:5,  p:0.22 },
+  ];
+  connections.forEach(c => {
+    const fromN = neurons.filter(n => n.region === c.from);
+    const toN   = neurons.filter(n => n.region === c.to);
+    fromN.forEach(fn => toN.forEach(tn => {
+      if (Math.random() < c.p) {
+        synapses.push({
+          from: fn.id, to: tn.id,
+          weight: c.w + (Math.random()-0.5)*2,
+          pulses: [], delay: Math.round(1 + Math.random()*3),
+          line: null, curve: null,
+        });
+      }
+    }));
+  });
+}
+
+/* ═════════════════ IZHIKEVICH INTEGRATION ═════════════════════════════ */
+const DT = 0.5;
+const STEPS_PER_FRAME = 5;
+let simTime = 0;
+let totalSpikes = 0;
+let tonicOn = true;
+let selectedId = 0;
+
+const TONIC_DRIVE = {
+  sensory: 4.0,
+  motor:   2.5,
+  pfc:     3.0,
+  hippo:   3.0,
+  amygdala:2.5,
+  cereb:   2.2,
+};
+
+const spikeEvents = [];
+const RASTER_WINDOW_MS = 1000;
+
+function tickNeurons() {
+  for (const n of neurons) {
+    n.spiked = false;
+    n.Istim = n.Istim > 0.001 ? n.Istim * n.IstimDecay : 0;
+    n.I = n.Iext + n.Istim
+        + (tonicOn ? TONIC_DRIVE[n.region] : 0.4)
+        + (Math.random()-0.5) * 1.8;
+  }
+
+  for (let s = 0; s < STEPS_PER_FRAME; s++) {
+    for (const n of neurons) {
+      const dv = 0.04*n.v*n.v + 5*n.v + 140 - n.u + n.I;
+      const du = n.a * (n.b * n.v - n.u);
+      n.v += DT * dv;
+      n.u += DT * du;
+      if (n.v >= 30) {
+        n.v = n.c;
+        n.u += n.d;
+        n.spiked = true;
+        n.spikeCount++;
+        n.lastSpikeT = simTime;
+        totalSpikes++;
+        spikeEvents.push({ t: simTime, id: n.id });
+        for (const syn of synapses) {
+          if (syn.from === n.id) syn.pulses.push({ t: 0, delay: syn.delay });
+        }
+      }
+    }
+    simTime += DT;
+  }
+
+  const dtFrame = DT * STEPS_PER_FRAME;
+  for (const syn of synapses) {
+    syn.pulses = syn.pulses.filter(p => {
+      p.t += dtFrame;
+      if (p.t >= p.delay) {
+        neurons[syn.to].Istim += syn.weight;
+        neurons[syn.to].IstimDecay = 0.85;
+        return false;
+      }
+      return true;
+    });
+  }
+
+  for (const n of neurons) {
+    n.history.push(n.v);
+    if (n.history.length > 800) n.history.shift();
+  }
+
+  const cutoff = simTime - RASTER_WINDOW_MS;
+  while (spikeEvents.length && spikeEvents[0].t < cutoff) spikeEvents.shift();
+}
+
+/* ═════════════════ THREE.JS 3D BRAIN ══════════════════════════════════ */
+const T3 = {
+  scene: null, camera: null, renderer: null,
+  rotY: 0.3, rotX: 0.18, autoRot: true,
+  dist: 14, targetDist: 14,
+  dragging: false, lastMX: 0, lastMY: 0,
+  pulseMeshes: [],   // {syn, t, mesh}
+};
+
+function initThree() {
+  T3.scene = new THREE.Scene();
+  T3.scene.fog = new THREE.FogExp2(0x000000, 0.04);
+
+  T3.camera = new THREE.PerspectiveCamera(50, BC.clientWidth/BC.clientHeight, 0.1, 100);
+  T3.camera.position.set(0, 2, 14);
+
+  T3.renderer = new THREE.WebGLRenderer({ canvas: BC, antialias: true, alpha: true });
+  T3.renderer.setClearColor(0x000000, 0);
+  T3.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  T3.renderer.setSize(BC.clientWidth, BC.clientHeight, false);
+
+  /* Lighting */
+  T3.scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  const key = new THREE.DirectionalLight(0xffffff, 0.85);
+  key.position.set(7, 9, 6);
+  T3.scene.add(key);
+  const fill = new THREE.DirectionalLight(0xff88dd, 0.35);
+  fill.position.set(-6, 2, -4);
+  T3.scene.add(fill);
+  const rim = new THREE.DirectionalLight(0x00f5ff, 0.3);
+  rim.position.set(0, -3, -8);
+  T3.scene.add(rim);
+
+  buildBrainMeshes();
+  buildNeuronMeshes();
+  buildSynapseLines();
+}
+
+function buildBrainMeshes() {
+  /* No anatomical mesh — clean 3D layout of neurons + connections only.
+     Per-region: a subtle wireframe ellipsoid + label sprite so the user
+     can see where each region's cluster sits in space. */
+  REGION_KEYS.forEach(rk => {
+    const r = REGIONS[rk];
+    const geo = new THREE.SphereGeometry(1, 22, 16);
+    geo.scale(r.rx * 1.15, r.ry * 1.15, r.rz * 1.15);
+
+    /* very faint inner glow */
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: r.colorHex, transparent: true, opacity: 0.05,
+      side: THREE.BackSide,
+    });
+    const halo = new THREE.Mesh(geo, haloMat);
+    halo.position.set(r.cx, r.cy, r.cz);
+    T3.scene.add(halo);
+
+    /* wireframe outline of region */
+    const wire = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+      color: r.colorHex, wireframe: true,
+      transparent: true, opacity: 0.18,
+    }));
+    wire.position.copy(halo.position);
+    T3.scene.add(wire);
+
+    /* floating label */
+    const sprite = makeTextSprite(r.name, r.color);
+    sprite.position.set(r.cx, r.cy + r.ry * 1.4 + 0.5, r.cz);
+    T3.scene.add(sprite);
+  });
+
+  /* Subtle 3D reference grid on the floor — gives sense of orientation */
+  const grid = new THREE.GridHelper(14, 14, 0x224466, 0x112233);
+  grid.position.y = -4.5;
+  grid.material.transparent = true;
+  grid.material.opacity = 0.30;
+  T3.scene.add(grid);
+}
+
+function makeTextSprite(text, color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512; canvas.height = 96;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 38px monospace';
+  ctx.fillStyle = color;
+  ctx.shadowBlur = 16; ctx.shadowColor = color;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, 256, 48);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(2.5, 0.45, 1);
+  return sprite;
+}
+
+function buildNeuronMeshes() {
+  const somaGeo = new THREE.SphereGeometry(0.20, 18, 14);
+  const hillockGeo = new THREE.SphereGeometry(0.09, 10, 8);
+  const shockGeo = new THREE.SphereGeometry(0.20, 20, 14);
+
+  neurons.forEach(n => {
+    const r = REGIONS[n.region];
+
+    /* ── SOMA (cell body) ── */
+    const somaMat = new THREE.MeshPhongMaterial({
+      color: r.colorHex,
+      emissive: r.colorHex,
+      emissiveIntensity: 0.55,
+      shininess: 110,
+    });
+    n.mesh = new THREE.Mesh(somaGeo, somaMat);
+    n.mesh.position.set(n.x3, n.y3, n.z3);
+    n.mesh.userData = { neuronId: n.id };
+    T3.scene.add(n.mesh);
+
+    /* ── AXON HILLOCK (bright nucleus that pulses on spike) ── */
+    n.hillock = new THREE.Mesh(hillockGeo, new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.0,
+    }));
+    n.hillock.position.set(n.x3, n.y3, n.z3);
+    T3.scene.add(n.hillock);
+
+    /* ── DENDRITIC TREE: 5–7 main branches, each with 1–2 sub-branches ── */
+    n.dendrites = [];
+    const numMain = 5 + Math.floor(Math.random() * 3);
+    for (let d = 0; d < numMain; d++) {
+      const az = (d / numMain) * Math.PI * 2 + Math.random() * 0.5;
+      const el = (Math.random() - 0.5) * 1.4;
+      const len = 0.45 + Math.random() * 0.30;
+      const dir = new THREE.Vector3(
+        Math.cos(az) * Math.cos(el),
+        Math.sin(el),
+        Math.sin(az) * Math.cos(el)
+      );
+      const tip = new THREE.Vector3(
+        n.x3 + dir.x * len,
+        n.y3 + dir.y * len,
+        n.z3 + dir.z * len
+      );
+      const ctrl = new THREE.Vector3(
+        n.x3 + dir.x * len * 0.5 + (Math.random()-0.5) * 0.18,
+        n.y3 + dir.y * len * 0.5 + (Math.random()-0.5) * 0.18,
+        n.z3 + dir.z * len * 0.5 + (Math.random()-0.5) * 0.18,
+      );
+      const curve = new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(n.x3, n.y3, n.z3), ctrl, tip
+      );
+      const geo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(8));
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+        color: r.colorHex, transparent: true, opacity: 0.45,
+      }));
+      T3.scene.add(line);
+      n.dendrites.push(line);
+
+      /* tiny spine bulb at branch tip */
+      const spineGeo = new THREE.SphereGeometry(0.04, 6, 6);
+      const spine = new THREE.Mesh(spineGeo, new THREE.MeshBasicMaterial({
+        color: r.colorHex, transparent: true, opacity: 0.5,
+      }));
+      spine.position.copy(tip);
+      T3.scene.add(spine);
+      n.dendrites.push(spine);
+
+      /* sub-branches */
+      const numSub = Math.random() < 0.6 ? 2 : 1;
+      for (let sb = 0; sb < numSub; sb++) {
+        const offset = (sb - (numSub-1)/2) * 0.6;
+        const subDir = new THREE.Vector3(
+          dir.x + (Math.random()-0.5) * 1.4 + offset * dir.z,
+          dir.y + (Math.random()-0.5) * 1.4,
+          dir.z + (Math.random()-0.5) * 1.4 - offset * dir.x,
+        ).normalize();
+        const subLen = 0.20 + Math.random() * 0.15;
+        const subTip = new THREE.Vector3(
+          tip.x + subDir.x * subLen,
+          tip.y + subDir.y * subLen,
+          tip.z + subDir.z * subLen,
+        );
+        const subGeo = new THREE.BufferGeometry().setFromPoints([tip, subTip]);
+        const subLine = new THREE.Line(subGeo, new THREE.LineBasicMaterial({
+          color: r.colorHex, transparent: true, opacity: 0.30,
+        }));
+        T3.scene.add(subLine);
+        n.dendrites.push(subLine);
+      }
+    }
+
+    /* ── SPIKE SHOCKWAVE (expanding wireframe sphere when firing) ── */
+    n.shockwave = new THREE.Mesh(shockGeo, new THREE.MeshBasicMaterial({
+      color: r.colorHex,
+      transparent: true,
+      opacity: 0.0,
+      wireframe: true,
+    }));
+    n.shockwave.position.set(n.x3, n.y3, n.z3);
+    T3.scene.add(n.shockwave);
+  });
+}
+
+function buildSynapseLines() {
+  for (const syn of synapses) {
+    const from = neurons[syn.from], to = neurons[syn.to];
+    /* curved bezier path through 3D space */
+    const midX = (from.x3 + to.x3) / 2 + (Math.random()-0.5)*0.5;
+    const midY = (from.y3 + to.y3) / 2 + 0.4 + (Math.random()-0.5)*0.4;
+    const midZ = (from.z3 + to.z3) / 2 + (Math.random()-0.5)*0.5;
+    syn.curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(from.x3, from.y3, from.z3),
+      new THREE.Vector3(midX, midY, midZ),
+      new THREE.Vector3(to.x3, to.y3, to.z3),
+    );
+    const pts = syn.curve.getPoints(20);
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    const inhib = syn.weight < 0;
+    /* White lines as requested; inhibitory has subtle pinkish tint */
+    syn.line = new THREE.Line(geo, new THREE.LineBasicMaterial({
+      color: inhib ? 0xffcccc : 0xffffff,
+      transparent: true,
+      opacity: 0.20,
+    }));
+    syn.baseOpacity = 0.20;
+    syn.line.userData.inhib = inhib;
+    T3.scene.add(syn.line);
+  }
+}
+
+/* shared pulse geometry/material */
+let PULSE_GEO, PULSE_MAT_EXC, PULSE_MAT_INH;
+function ensurePulseAssets() {
+  if (!PULSE_GEO) {
+    PULSE_GEO = new THREE.SphereGeometry(0.10, 10, 8);
+    PULSE_MAT_EXC = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
+    PULSE_MAT_INH = new THREE.MeshBasicMaterial({ color: 0xffaaaa, transparent: true, opacity: 0.95 });
+  }
+}
+
+function updatePulseMeshes() {
+  ensurePulseAssets();
+  /* For each synapse pulse, ensure there is a mesh; reuse from pool */
+  /* Build a flat list of all current pulse-positions */
+  /* First, mark existing mesh slots free */
+  for (const pm of T3.pulseMeshes) pm.alive = false;
+
+  for (const syn of synapses) {
+    if (syn.pulses.length === 0) continue;
+    /* slight brighten of base line */
+    syn.line.material.opacity = 0.55;
+
+    for (const p of syn.pulses) {
+      const t = Math.min(1, p.t / p.delay);
+      const pos = syn.curve.getPoint(t);
+      /* find a free mesh of same type, else create */
+      const inhib = syn.line.userData.inhib;
+      let pm = T3.pulseMeshes.find(m => !m.alive && m.inhib === inhib);
+      if (!pm) {
+        const mesh = new THREE.Mesh(PULSE_GEO, inhib ? PULSE_MAT_INH : PULSE_MAT_EXC);
+        T3.scene.add(mesh);
+        pm = { mesh, alive: true, inhib };
+        T3.pulseMeshes.push(pm);
+      }
+      pm.alive = true;
+      pm.mesh.position.copy(pos);
+      pm.mesh.scale.setScalar(1 + (1 - t) * 0.6);
+      pm.mesh.material.opacity = 0.9;
+      pm.mesh.visible = true;
+    }
+  }
+
+  /* Hide unused */
+  for (const pm of T3.pulseMeshes) {
+    if (!pm.alive) pm.mesh.visible = false;
+  }
+}
+
+function render3D() {
+  if (!T3.scene) return;
+
+  /* ── update neuron visuals ── */
+  for (const n of neurons) {
+    if (!n.mesh) continue;
+    const sinceSpike = simTime - n.lastSpikeT;
+    const glow = Math.max(0, 1 - sinceSpike / 80);     // longer afterglow
+    const scale = 1 + glow * 1.8;
+    n.mesh.scale.setScalar(scale);
+    const r = REGIONS[n.region];
+    if (n.spiked) {
+      n.mesh.material.emissiveIntensity = 3.5;
+      n.mesh.material.color.setHex(0xffffff);
+    } else {
+      n.mesh.material.emissiveIntensity = 0.4 + glow * 2.2;
+      n.mesh.material.color.setHex(r.colorHex);
+    }
+    /* axon-hillock white flash on spike */
+    if (n.hillock) {
+      n.hillock.material.opacity = glow;
+      n.hillock.scale.setScalar(1 + glow * 1.4);
+    }
+    /* dendrites brighten + pulse */
+    if (n.dendrites) {
+      const dendBase = 0.32 + glow * 0.55;
+      for (const d of n.dendrites) d.material.opacity = dendBase;
+    }
+    /* expanding wireframe shockwave */
+    if (n.shockwave) {
+      if (sinceSpike < 180) {
+        const t = sinceSpike / 180;
+        n.shockwave.scale.setScalar(1 + t * 6);
+        n.shockwave.material.opacity = 0.6 * (1 - t);
+      } else {
+        n.shockwave.material.opacity = 0;
+      }
+    }
+  }
+
+  /* ── dynamic synapse opacity (breathing animation) ── */
+  for (const syn of synapses) {
+    if (syn.pulses.length > 0) continue;   // pulse handler set its opacity
+    const breath = 0.18 + 0.10 * Math.sin(simTime * 0.004 + syn.from * 0.3);
+    syn.line.material.opacity = breath;
+  }
+
+  updatePulseMeshes();
+
+  /* ── camera orbit ── */
+  if (T3.autoRot && !T3.dragging) T3.rotY += 0.0025;
+  T3.dist += (T3.targetDist - T3.dist) * 0.1;
+  const cx = Math.sin(T3.rotY) * Math.cos(T3.rotX) * T3.dist;
+  const cz = Math.cos(T3.rotY) * Math.cos(T3.rotX) * T3.dist;
+  const cy = Math.sin(T3.rotX) * T3.dist + 1;
+  T3.camera.position.set(cx, cy, cz);
+  T3.camera.lookAt(0, 0, 0);
+
+  T3.renderer.render(T3.scene, T3.camera);
+}
+
+/* ═════════════════ RASTER PLOT ═════════════════════════════════════════ */
+const RASTER_LABEL_W = 110;
+function drawRaster() {
+  const W = RC.width, H = RC.height;
+  if (W < 5 || H < 5) return;
+  Rx.fillStyle = 'rgba(0,0,0,0.85)';
+  Rx.fillRect(0, 0, W, H);
+
+  const PW = W - RASTER_LABEL_W;
+
+  /* time grid */
+  Rx.strokeStyle = 'rgba(255,255,255,0.04)';
+  Rx.lineWidth = 0.5;
+  for (let i = 0; i <= 10; i++) {
+    const x = RASTER_LABEL_W + (i/10) * PW;
+    Rx.beginPath(); Rx.moveTo(x, 0); Rx.lineTo(x, H); Rx.stroke();
+  }
+
+  /* spike dots — small + transparent, never fully opaque */
+  const t0 = simTime - RASTER_WINDOW_MS;
+  Rx.globalAlpha = 0.55;
+  for (const ev of spikeEvents) {
+    const x = RASTER_LABEL_W + ((ev.t - t0) / RASTER_WINDOW_MS) * PW;
+    const y = (ev.id / neurons.length) * H + (H / neurons.length) * 0.5;
+    const r = REGIONS[neurons[ev.id].region];
+    Rx.fillStyle = r.color;
+    Rx.fillRect(x - 0.5, y - 0.5, 1.2, 1.2);
+  }
+  Rx.globalAlpha = 1;
+
+  /* label gutter — opaque, kills any spike spillover */
+  Rx.fillStyle = 'rgba(0,0,0,0.95)';
+  Rx.fillRect(0, 0, RASTER_LABEL_W, H);
+  Rx.strokeStyle = 'rgba(0,245,255,0.2)';
+  Rx.lineWidth = 1;
+  Rx.beginPath(); Rx.moveTo(RASTER_LABEL_W, 0); Rx.lineTo(RASTER_LABEL_W, H); Rx.stroke();
+
+  let yOffset = 0;
+  REGION_KEYS.forEach(rk => {
+    const r = REGIONS[rk];
+    const y = (yOffset / neurons.length) * H;
+    Rx.strokeStyle = r.color + '60';
+    Rx.lineWidth = 0.8;
+    Rx.beginPath(); Rx.moveTo(RASTER_LABEL_W, y); Rx.lineTo(W, y); Rx.stroke();
+
+    Rx.fillStyle = r.color;
+    Rx.font = 'bold 11px monospace';
+    Rx.textAlign = 'left';
+    Rx.shadowBlur = 5; Rx.shadowColor = r.color;
+    Rx.fillText(r.name.split(' ')[0], 8, y + 15);
+    Rx.shadowBlur = 0;
+    Rx.fillStyle = r.color + 'aa';
+    Rx.font = '10px monospace';
+    Rx.fillText(`(${r.type}) ${r.n} cells`, 8, y + 28);
+    yOffset += r.n;
+  });
+
+  Rx.strokeStyle = 'rgba(255,255,255,0.6)';
+  Rx.lineWidth = 1.2;
+  Rx.beginPath(); Rx.moveTo(W-1, 0); Rx.lineTo(W-1, H); Rx.stroke();
+  Rx.fillStyle = '#ffffff';
+  Rx.font = 'bold 10px monospace';
+  Rx.textAlign = 'right';
+  Rx.fillText('NOW', W-4, 12);
+}
+
+/* ═════════════════ OSCILLOSCOPE ════════════════════════════════════════ */
+function drawScope() {
+  const W = SC.width, H = SC.height;
+  if (W < 5 || H < 5) return;
+  Sx.fillStyle = 'rgba(0,0,0,0.85)';
+  Sx.fillRect(0, 0, W, H);
+
+  const vMin = -80, vMax = 40, vRange = vMax - vMin;
+  const yOf = v => H - ((v - vMin)/vRange) * H;
+
+  Sx.strokeStyle = 'rgba(255,255,255,0.08)';
+  Sx.lineWidth = 0.5;
+  [-80, -65, -40, 0, 30].forEach(v => {
+    const y = yOf(v);
+    Sx.beginPath(); Sx.moveTo(0, y); Sx.lineTo(W, y); Sx.stroke();
+    Sx.fillStyle = v === 30 ? '#ff00cc' : v === -65 ? '#00ff88' : 'rgba(255,255,255,0.5)';
+    Sx.font = 'bold 11px monospace';
+    Sx.fillText(`${v} mV`, 6, y - 3);
+  });
+
+  /* threshold dashed line */
+  const thY = yOf(30);
+  Sx.strokeStyle = 'rgba(255,0,204,0.5)';
+  Sx.setLineDash([5,5]); Sx.lineWidth = 1;
+  Sx.beginPath(); Sx.moveTo(0, thY); Sx.lineTo(W, thY); Sx.stroke();
+  Sx.setLineDash([]);
+
+  /* V_m trace */
+  const n = neurons[selectedId];
+  if (!n) return;
+  const r = REGIONS[n.region];
+  Sx.strokeStyle = r.color;
+  Sx.lineWidth = 2;
+  Sx.shadowBlur = 6; Sx.shadowColor = r.color;
+  Sx.beginPath();
+  const hist = n.history;
+  for (let i = 0; i < hist.length; i++) {
+    const x = (i / (hist.length-1)) * W;
+    const y = yOf(hist[i]);
+    i === 0 ? Sx.moveTo(x, y) : Sx.lineTo(x, y);
+  }
+  Sx.stroke();
+  Sx.shadowBlur = 0;
+
+  /* leading-edge dot */
+  Sx.fillStyle = '#ffffff';
+  Sx.shadowBlur = 12; Sx.shadowColor = '#ffffff';
+  Sx.beginPath(); Sx.arc(W-3, yOf(n.v), 4, 0, Math.PI*2); Sx.fill();
+  Sx.shadowBlur = 0;
+}
+
+/* ═════════════════ REGION HEATMAP ══════════════════════════════════════ */
+const recentSpikeCounts = {};
+REGION_KEYS.forEach(rk => recentSpikeCounts[rk] = 0);
+
+function updateHeatmap() {
+  REGION_KEYS.forEach(rk => recentSpikeCounts[rk] = 0);
+  const windowMs = Math.min(simTime, 1000);
+  if (windowMs < 50) {
+    document.getElementById('heatmap-rows').innerHTML = REGION_KEYS.map(rk => {
+      const r = REGIONS[rk];
+      return `<div class="region-row">
+        <div class="region-name" style="color:${r.color}">${r.name}</div>
+        <div class="region-bar"></div>
+        <div class="region-hz" style="color:${r.color};opacity:0.4">— Hz</div>
+      </div>`;
+    }).join('');
+    return;
+  }
+  const t0 = simTime - windowMs;
+  for (const ev of spikeEvents) {
+    if (ev.t < t0) continue;
+    recentSpikeCounts[neurons[ev.id].region]++;
+  }
+  const rows = document.getElementById('heatmap-rows');
+  rows.innerHTML = REGION_KEYS.map(rk => {
+    const r = REGIONS[rk];
+    const hz = (recentSpikeCounts[rk] / r.n) * (1000 / windowMs);
+    /* scale: 30 Hz fills the bar */
+    const pct = Math.max(1.5, Math.min(100, hz * 100 / 30));
+    return `<div class="region-row">
+      <div class="region-name" style="color:${r.color}">${r.name}</div>
+      <div class="region-bar"><div class="region-fill" style="width:${pct}%;background:${r.color};color:${r.color}"></div></div>
+      <div class="region-hz" style="color:${r.color}">${hz.toFixed(1)} Hz</div>
+    </div>`;
+  }).join('');
+}
+
+/* ═════════════════ DETAIL PANEL + LIVE EQ ═════════════════════════════ */
+function updateLiveEq() {
+  const n = neurons[selectedId]; if (!n) return;
+  const dv = 0.04*n.v*n.v + 5*n.v + 140 - n.u + n.I;
+  const du = n.a * (n.b * n.v - n.u);
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  set('eq-nid', n.id); set('eq-v', n.v.toFixed(2));
+  set('eq-u', n.u.toFixed(2)); set('eq-i', n.I.toFixed(2));
+  set('eq-dv', dv.toFixed(2)); set('eq-du', du.toFixed(3));
+  set('p-type', n.type); set('p-a', n.a.toFixed(3));
+  set('p-b', n.b.toFixed(2)); set('p-c', n.c.toFixed(1));
+  set('p-d', n.d.toFixed(2)); set('p-region', REGIONS[n.region].name);
+  set('d-id', n.id); set('d-region', REGIONS[n.region].name);
+  set('d-class', `${n.type} · ${NEURON_TYPES[n.type].name}`);
+  set('d-v', n.v.toFixed(2)); set('d-u', n.u.toFixed(2));
+  set('d-i', n.I.toFixed(2)); set('d-spikes', n.spikeCount);
+  const recent = spikeEvents.filter(e => e.id === n.id && e.t > simTime - 1000).length;
+  set('d-hz', `${recent.toFixed(1)} Hz`);
+  set('d-syn', synapses.filter(s => s.from === n.id).length);
+  const sinceSpike = simTime - n.lastSpikeT;
+  const state = sinceSpike < 5 ? 'FIRING' :
+                sinceSpike < 30 ? 'REFRACTORY' :
+                n.v < -70 ? 'HYPERPOLARIZED' :
+                n.v < -55 ? 'RESTING' :
+                n.v < -40 ? 'DEPOLARIZING' : 'NEAR-THRESHOLD';
+  const stEl = document.getElementById('d-state');
+  stEl.textContent = state;
+  stEl.className = 'val' + (state === 'FIRING' ? ' spike' : state === 'NEAR-THRESHOLD' ? ' warn' : '');
+  set('scope-nid', n.id);
+}
+
+function updateHUD() {
+  const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+  set('h-time',   simTime.toFixed(0) + ' ms');
+  set('h-spikes', totalSpikes);
+  set('h-rate',   (spikeEvents.length / neurons.length).toFixed(1) + ' Hz');
+  set('h-sel',    'N' + selectedId);
+}
+
+/* ═════════════════ INTERACTION ═════════════════════════════════════════ */
+function stim(region, amount, durationMs) {
+  neurons.filter(n => n.region === region).forEach(n => {
+    n.Istim += amount;
+    n.IstimDecay = Math.pow(0.5, 1 / (durationMs * 0.4));
+  });
+}
+
+function toggleTonic() {
+  tonicOn = !tonicOn;
+  document.getElementById('tonic-btn').textContent = `⚡ TONIC: ${tonicOn?'ON':'OFF'}`;
+}
+function toggleAutoRot() {
+  T3.autoRot = !T3.autoRot;
+  document.getElementById('rot-btn').textContent = `⟳ AUTO-ROTATE: ${T3.autoRot?'ON':'OFF'}`;
+}
+
+function resetBrain() {
+  for (const n of neurons) {
+    n.v = -65 + Math.random()*4; n.u = -13;
+    n.Iext = 0; n.Istim = 0;
+    n.history.fill(-65);
+  }
+  spikeEvents.length = 0;
+  totalSpikes = 0;
+  simTime = 0;
+}
+
+/* ═════════════════ MOUSE / TOUCH CAMERA CONTROL ════════════════════════ */
+BC.addEventListener('mousedown', e => {
+  T3.dragging = true; T3.lastMX = e.clientX; T3.lastMY = e.clientY;
+});
+window.addEventListener('mouseup', () => { T3.dragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!T3.dragging) return;
+  const dx = e.clientX - T3.lastMX;
+  const dy = e.clientY - T3.lastMY;
+  T3.rotY += dx * 0.008;
+  T3.rotX = Math.max(-Math.PI/2.5, Math.min(Math.PI/2.5, T3.rotX + dy * 0.005));
+  T3.lastMX = e.clientX; T3.lastMY = e.clientY;
+});
+/* wheel: Ctrl+wheel zooms the brain; plain wheel scrolls the page normally */
+BC.addEventListener('wheel', e => {
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    T3.targetDist = Math.max(6, Math.min(30, T3.targetDist + e.deltaY * 0.015));
+  }
+  /* otherwise let the browser handle scroll */
+}, { passive: false });
+
+function zoomBrain(delta) {
+  T3.targetDist = Math.max(6, Math.min(30, T3.targetDist + delta));
+}
+
+/* click on neuron to select via raycaster */
+const _raycaster = new THREE.Raycaster();
+const _mouse = new THREE.Vector2();
+BC.addEventListener('click', e => {
+  if (!T3.scene) return;
+  const rect = BC.getBoundingClientRect();
+  _mouse.x =  ((e.clientX - rect.left) / rect.width)  * 2 - 1;
+  _mouse.y = -((e.clientY - rect.top)  / rect.height) * 2 + 1;
+  _raycaster.setFromCamera(_mouse, T3.camera);
+  const hits = _raycaster.intersectObjects(neurons.map(n => n.mesh).filter(Boolean));
+  if (hits.length) selectedId = hits[0].object.userData.neuronId;
+});
+
+/* ═════════════════ ORGANISM-DRIVEN INPUT (optional) ════════════════════ */
+function pullOrganismInput() {
+  let eco = null;
+  try {
+    if (window.opener && window.opener.EcoSim) eco = window.opener;
+    else if (window.opener && window.opener.opener && window.opener.opener.EcoSim) eco = window.opener.opener;
+  } catch(e) { return; }
+  if (!eco) return;
+  try {
+    const live = eco.EcoSim.getAll().find(o => o.id === orgId);
+    if (!live) return;
+    const sensoryDrive = live.lifeStats.s * 10 + live.lifeStats.n * 6;
+    const amygDrive    = live.lifeStats.s * 7 + (live.fightFlash > 0 ? 12 : 0);
+    const pfcDrive     = live.energy * 5;
+    neurons.forEach(n => {
+      if (n.region === 'sensory')  n.Iext = sensoryDrive;
+      if (n.region === 'amygdala') n.Iext = amygDrive;
+      if (n.region === 'pfc')      n.Iext = pfcDrive;
+    });
+  } catch(e) {}
+}
+
+/* ═════════════════ MAIN LOOP ═══════════════════════════════════════════ */
+let frame = 0;
+function loop() {
+  frame++;
+  pullOrganismInput();
+  tickNeurons();
+  render3D();
+  drawRaster();
+  drawScope();
+  if (frame % 6  === 0) updateLiveEq();
+  if (frame % 12 === 0) updateHeatmap();
+  if (frame % 6  === 0) updateHUD();
+  requestAnimationFrame(loop);
+}
+
+/* ═════════════════ BOOT ════════════════════════════════════════════════ */
+setTimeout(() => {
+  buildNeurons();
+  buildSynapses();
+  initThree();
+  sizeCanvases();
+  loop();
+}, 100);
+</script>
+</body>
+</html>

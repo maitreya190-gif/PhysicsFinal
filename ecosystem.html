@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GENESIS — Ecosystem Simulation</title>
+<link rel="stylesheet" href="genesis-styles.css?v=3">
+<style>
+/* ── LAYOUT ── */
+#layout {
+  display:grid;
+  grid-template-rows: 74px 1fr;
+  height:100vh; width:100vw;
+}
+
+/* ── MIDDLE ROW: canvas + sidebar ── */
+#middle {
+  display:grid;
+  grid-template-columns: 1fr 340px;
+  overflow:hidden;
+  position:relative;
+}
+
+#eco-canvas-wrap { position:relative; overflow:hidden; }
+#eco-canvas, #phylo-canvas, #stats-canvas-wrap {
+  position:absolute; inset:0;
+  width:100%; height:100%;
+}
+#eco-canvas { display:block; }
+#phylo-canvas { display:none; }
+#stats-canvas-wrap {
+  display:none;
+  overflow-y:auto !important;
+  overflow-x:hidden !important;
+  scrollbar-width:thin;
+  scrollbar-color: rgba(255,255,255,0.25) transparent;
+}
+#stats-canvas-wrap::-webkit-scrollbar { width:10px; }
+#stats-canvas-wrap::-webkit-scrollbar-track { background:transparent; }
+#stats-canvas-wrap::-webkit-scrollbar-thumb {
+  background:rgba(255,255,255,0.20); border-radius:5px;
+}
+
+/* ── STATS PAGE ── */
+#stats-grid {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  grid-auto-rows:380px;     /* tall fixed rows so 2-row grid = 760px+ → triggers scroll */
+  gap:14px; padding:18px;
+  width:100%;
+  min-height:100%;
+}
+.stats-panel {
+  border:1px solid var(--border2);
+  background:rgba(0,0,0,0.7);
+  display:flex; flex-direction:column;
+  padding:14px 16px;
+  position:relative;
+  min-height:360px;
+}
+.stats-panel-title {
+  font-size:13px; letter-spacing:3px; color:#fff;
+  font-weight:700; margin-bottom:10px;
+}
+.stats-canv { flex:1; display:block; width:100%; min-height:140px; }
+.stats-val {
+  font-size:32px; font-weight:900; text-align:center; margin-top:10px;
+  color:#fff;
+}
+
+/* ── SIDEBAR ── */
+#sidebar {
+  border-left:1px solid var(--border2);
+  display:flex; flex-direction:column;
+  overflow:hidden;
+}
+.sb-section { border-bottom:1px solid var(--border2); }
+.sb-section:last-child { border-bottom:none; flex:1; overflow:hidden; }
+
+#event-log-box {
+  flex:1;
+  overflow-x:hidden;
+  overflow-y:auto;
+  display:flex; flex-direction:column;
+  gap:2px; padding:4px 6px;
+  min-height:0;
+}
+
+/* Controls strip inside sidebar */
+#ctrl-strip { padding:10px 12px; display:flex; gap:7px; flex-wrap:wrap; }
+.ctrl-btn {
+  flex:1; min-width:90px;
+  font-family:var(--font); font-size:11px; letter-spacing:2px;
+  padding:8px 10px; border-radius:2px; cursor:pointer;
+  transition:all .2s; border:1px solid; text-transform:uppercase;
+  font-weight:700;
+}
+.ctrl-btn:hover { filter:brightness(1.6); }
+.cb-green  { border-color:var(--green);   color:var(--green);   background:rgba(0,255,136,0.07); }
+.cb-amber  { border-color:var(--amber);   color:var(--amber);   background:rgba(255,170,0,0.07); }
+.cb-red    { border-color:var(--red);     color:var(--red);     background:rgba(255,51,85,0.07); }
+.cb-violet { border-color:var(--violet);  color:var(--violet);  background:rgba(170,68,255,0.07); }
+.cb-cyan   { border-color:var(--cyan);    color:var(--cyan);    background:rgba(0,245,255,0.07); }
+
+/* ── (graphs moved to STATS tab) ── */
+
+/* ── ORGANISM INFO PANEL ── */
+#org-info-panel {
+  position:absolute; bottom:0; left:0; right:0;
+  background:rgba(0,0,0,0.95);
+  border-top:1px solid var(--border);
+  backdrop-filter:blur(18px);
+  padding:16px 24px;
+  transform:translateY(100%);
+  transition:transform .3s ease;
+  z-index:50;
+  display:grid;
+  grid-template-columns:auto 1fr auto;
+  gap:22px; align-items:center;
+}
+#org-info-panel.visible { transform:translateY(0); }
+.oip-swatch {
+  width:66px; height:66px; border-radius:50%;
+  border:3px solid; flex-shrink:0;
+}
+.oip-stats { display:flex; gap:24px; flex-wrap:wrap; }
+.oip-stat { display:flex; flex-direction:column; gap:3px; }
+.oip-stat-label { font-size:11px; letter-spacing:2.5px; opacity:0.65; font-weight:700; }
+.oip-stat-val   { font-size:20px; font-weight:900; }
+.oip-close {
+  background:none; border:1px solid rgba(255,255,255,0.25);
+  color:rgba(255,255,255,0.55); font-family:var(--font); font-size:12px;
+  padding:7px 14px; border-radius:2px; cursor:pointer; letter-spacing:1.5px;
+  align-self:flex-start; font-weight:700;
+}
+.oip-close:hover { color:var(--red); border-color:var(--red); }
+#open-org-btn {
+  display:block; margin-top:10px;
+  font-family:var(--font); font-size:14px; letter-spacing:3px;
+  padding:10px 22px; border:1px solid var(--amber); border-radius:2px;
+  background:rgba(255,170,0,0.15); color:var(--amber); cursor:pointer;
+  transition:all .2s; font-weight:700;
+}
+#open-org-btn:hover { background:rgba(255,170,0,0.3); transform:scale(1.04); }
+
+/* ── TOAST ── */
+#toasts {
+  position:fixed; bottom:18px; left:18px; z-index:999;
+  display:flex; flex-direction:column-reverse; gap:5px; pointer-events:none;
+  max-width:380px;
+}
+.toast-item {
+  font-size:12px; letter-spacing:2px; padding:9px 16px;
+  border-radius:2px; backdrop-filter:blur(8px);
+  opacity:0; animation:tshow .3s forwards, thide .4s 3.2s forwards;
+  border:1px solid;
+  font-weight:700;
+}
+@keyframes tshow { to { opacity:1; } }
+@keyframes thide { to { opacity:0; } }
+.toast-item.birth  { background:rgba(0,255,136,0.12); border-color:#00ff88; color:#00ff88; }
+.toast-item.death  { background:rgba(255,51,85,0.12);  border-color:#ff3355; color:#ff3355; }
+.toast-item.event  { background:rgba(170,68,255,0.15); border-color:#aa44ff; color:#aa44ff; }
+.toast-item.system { background:rgba(0,245,255,0.12);  border-color:#00f5ff; color:#00f5ff; }
+
+/* ── PAUSED OVERLAY ── */
+#pause-overlay {
+  position:absolute; inset:0; z-index:30;
+  display:none; align-items:center; justify-content:center;
+  background:rgba(0,0,0,0.65); backdrop-filter:blur(6px);
+  font-size:52px; letter-spacing:14px; color:var(--cyan);
+  text-shadow:0 0 36px var(--cyan); font-weight:900;
+}
+#pause-overlay.visible { display:flex; }
+
+/* population chip in header */
+#pop-chip {
+  font-size:14px; letter-spacing:2.5px; padding:7px 16px;
+  border:1px solid var(--cyan); border-radius:2px;
+  background:rgba(0,245,255,0.08); color:var(--cyan); opacity:0.95;
+  font-weight:700; text-shadow:0 0 8px var(--cyan);
+}
+#pop-chip span { color:var(--green); text-shadow:0 0 8px var(--green); }
+</style>
+</head>
+<body>
+
+<div id="layout">
+
+  <!-- HEADER -->
+  <header class="genesis-header">
+    <div class="genesis-logo">
+      <div class="genesis-logo-title">GENESIS</div>
+      <div class="genesis-logo-sub">ECOSYSTEM ENGINE v2.0 · LIVE SIMULATION</div>
+    </div>
+
+    <div class="genesis-nav">
+      <button class="nav-tab active" id="tab-eco" onclick="switchTab('eco')">◈ ECOSYSTEM</button>
+      <button class="nav-tab"        id="tab-phy" onclick="switchTab('phy')">⬡ PHYLOGENY</button>
+      <button class="nav-tab"        id="tab-stats" onclick="switchTab('stats')">▤ STATS</button>
+      <button class="nav-tab organism-tab" id="tab-org" onclick="openSelectedOrganism()" style="display:none">
+        ◉ ORGANISM #<span id="tab-org-num">?</span>
+      </button>
+    </div>
+
+    <div style="display:flex;gap:14px;align-items:center">
+      <div id="pop-chip">POP: <span id="hpop">0</span></div>
+      <div class="hud-stats">
+        <div class="hstat"><div class="hstat-label">GEN</div><div class="hstat-val" id="hgen">0</div></div>
+        <div class="hstat"><div class="hstat-label">TICK</div><div class="hstat-val" id="htick">0</div></div>
+        <div class="hstat"><div class="hstat-label">EVENTS</div><div class="hstat-val" id="hevents">0</div></div>
+      </div>
+      <div class="alive-badge">
+        <div class="pulse-ring"></div>
+        <div class="alive-text" id="eco-status">SIMULATING</div>
+      </div>
+    </div>
+  </header>
+
+  <!-- MIDDLE: canvas + sidebar -->
+  <div id="middle">
+
+    <div id="eco-canvas-wrap" class="cn"><div class="c2"></div>
+      <canvas id="eco-canvas"></canvas>
+      <canvas id="phylo-canvas"></canvas>
+
+      <!-- STATS TAB VIEW -->
+      <div id="stats-canvas-wrap">
+        <div id="stats-grid">
+          <div class="stats-panel">
+            <div class="stats-panel-title">◈ POPULATION</div>
+            <canvas class="stats-canv" id="g-pop"></canvas>
+            <div class="stats-val" id="gv-pop" style="color:#00ff88">0</div>
+          </div>
+          <div class="stats-panel">
+            <div class="stats-panel-title">◈ AVG GENERATION</div>
+            <canvas class="stats-canv" id="g-gen"></canvas>
+            <div class="stats-val" id="gv-gen" style="color:#ffaa00">0</div>
+          </div>
+          <div class="stats-panel">
+            <div class="stats-panel-title">◈ AVG ENERGY</div>
+            <canvas class="stats-canv" id="g-en"></canvas>
+            <div class="stats-val" id="gv-en" style="color:#00f5ff">0%</div>
+          </div>
+          <div class="stats-panel">
+            <div class="stats-panel-title">◈ BIODIVERSITY</div>
+            <canvas class="stats-canv" id="g-div"></canvas>
+            <div class="stats-val" id="gv-div" style="color:#ff00cc">0%</div>
+          </div>
+          <div class="stats-panel">
+            <div class="stats-panel-title">◈ BIRTHS / PERIOD</div>
+            <canvas class="stats-canv" id="g-birth"></canvas>
+            <div class="stats-val" id="gv-birth" style="color:#00ff88">0</div>
+          </div>
+          <div class="stats-panel">
+            <div class="stats-panel-title">◈ DEATHS / PERIOD</div>
+            <canvas class="stats-canv" id="g-death"></canvas>
+            <div class="stats-val" id="gv-death" style="color:#ff3355">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Organism info panel -->
+      <div id="org-info-panel">
+        <canvas class="oip-swatch" id="oip-swatch" width="66" height="66"></canvas>
+        <div>
+          <div style="font-size:16px;font-weight:900;letter-spacing:3.5px;margin-bottom:8px" id="oip-name">—</div>
+          <div class="oip-stats" id="oip-stats"></div>
+          <button id="open-org-btn" onclick="openSelectedOrganism()">⬡ OPEN FULL SIMULATION ↗</button>
+        </div>
+        <button class="oip-close" onclick="closeInfoPanel()">✕ CLOSE</button>
+      </div>
+
+      <div id="pause-overlay">⏸ PAUSED</div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div id="sidebar">
+      <div class="sb-section">
+        <div class="g-panel-title" style="padding:6px 10px 5px">◈ POPULATION MATRIX</div>
+        <div style="padding:6px 10px" id="pop-matrix"></div>
+      </div>
+
+      <div class="sb-section">
+        <div class="g-panel-title" style="padding:6px 10px 5px">◈ CONTROLS</div>
+        <div id="ctrl-strip">
+          <button class="ctrl-btn cb-green"  onclick="EcoSim.injectNutrients(Math.random()*ecoCanvas.width,Math.random()*ecoCanvas.height,20)">+ FEED</button>
+          <button class="ctrl-btn cb-amber"  onclick="triggerEvent('OXYGEN SURGE')">💨 O₂ BOOST</button>
+          <button class="ctrl-btn cb-red"    onclick="triggerEvent('EPIDEMIC')">🦠 EPIDEMIC</button>
+          <button class="ctrl-btn cb-violet" onclick="triggerEvent('GAMMA RAY BURST')">☢ MUTATE</button>
+          <button class="ctrl-btn cb-cyan"   onclick="togglePause()">⏸ PAUSE</button>
+          <button class="ctrl-btn cb-cyan" style="border-color:#888;color:#888" onclick="window.location.href='index.html'">↩ RESET</button>
+        </div>
+      </div>
+
+      <div class="sb-section" style="flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column">
+        <div class="g-panel-title" style="padding:6px 10px 5px">◈ ECOSYSTEM LOG</div>
+        <div id="event-log-box"></div>
+      </div>
+    </div>
+
+  </div>
+
+
+</div>
+
+<!-- TOASTS -->
+<div id="toasts"></div>
+
+<!-- ── SCRIPTS ── -->
+<script src="genesis-core.js?v=3"></script>
+<script src="ecosystem-sim.js?v=3"></script>
+<script src="ecosystem-render.js?v=3"></script>
+<script src="phylogeny-engine.js?v=3"></script>
+<script>
+'use strict';
+
+/* ── GROQ AI CONFIG ── */
+const GROQ_KEY   = (() => {
+  let k = localStorage.getItem('GROQ_KEY');
+  if (!k) { k = prompt('Enter your Groq API key (get one free at console.groq.com):') || ''; if (k) localStorage.setItem('GROQ_KEY', k); }
+  return k;
+})();
+const GROQ_URL   = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODEL = 'llama-3.1-8b-instant';
+let aiBusy = false;
+
+/* Generate an AI-narrated observation about the current ecosystem state. */
+async function aiNarrate() {
+  if (aiBusy) return;
+  aiBusy = true;
+  try {
+    const alive = EcoSim.getAlive();
+    const hist  = EcoSim.getHistory();
+    const tick  = EcoSim.getTick();
+    const avgGen    = hist.avgGen[hist.avgGen.length-1] || 0;
+    const avgEn     = hist.avgEnergy[hist.avgEnergy.length-1] || 0;
+    const diversity = hist.diversity[hist.diversity.length-1] || 0;
+    const totalKills = alive.reduce((a,o)=>a+o.kills,0);
+    const totalOff   = alive.reduce((a,o)=>a+o.offspring,0);
+
+    const ctx = `Tick ${tick} | Population ${alive.length} | AvgGen ${avgGen.toFixed(1)} | AvgEnergy ${(avgEn*100).toFixed(0)}% | Diversity ${(diversity*100).toFixed(0)}% | TotalKills ${totalKills} | TotalOffspring ${totalOff}`;
+
+    const res = await fetch(GROQ_URL, {
+      method:'POST',
+      headers:{'Content-Type':'application/json','Authorization':`Bearer ${GROQ_KEY}`},
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        max_tokens: 70,
+        temperature: 0.95,
+        messages: [
+          { role:'system', content:'You are GENESIS-OBSERVER, the AI overseer narrating a digital ecosystem of evolving organisms. Generate ONE brief scientific observation (12-25 words) about the current state — note trends, evolutionary pressures, ecological shifts, or noteworthy events. Use precise biological/ecological terminology. Output ONLY the observation text, no quotes.' },
+          { role:'user',   content:`Current ecosystem telemetry: ${ctx}. Generate your observation now.` }
+        ]
+      })
+    });
+    const data = await res.json();
+    if (res.ok && data.choices && data.choices[0]) {
+      const text = data.choices[0].message.content.trim();
+      /* push to event log as a SYSTEM-level entry */
+      const log = EcoSim.getLog();
+      log.unshift({ tick, type:'AI▸', cssClass:'event', msg:text, timeStr:(tick/60).toFixed(1)+'s' });
+      if (log.length > 60) log.pop();
+      showToast('event', `AI ▸ ${text.slice(0, 80)}${text.length>80?'…':''}`);
+    } else {
+      console.warn('Groq narrate error:', data);
+    }
+  } catch (e) {
+    console.warn('Groq narrate fetch failed:', e);
+  }
+  setTimeout(() => { aiBusy = false; }, 8000);
+}
+
+/* ── CANVAS REFS ── */
+const ecoCanvas   = document.getElementById('eco-canvas');
+const phyloCanvas = document.getElementById('phylo-canvas');
+
+function resize() {
+  const wrap = document.getElementById('eco-canvas-wrap');
+  ecoCanvas.width  = phyloCanvas.width  = wrap.clientWidth;
+  ecoCanvas.height = phyloCanvas.height = wrap.clientHeight;
+  resizeStatsCanvases();
+}
+
+function resizeStatsCanvases() {
+  /* stats panels must be visible (display:block) to have real client dims.
+     Caller is responsible for ensuring stats-canvas-wrap is shown first. */
+  document.querySelectorAll('.stats-canv').forEach(c => {
+    const panel = c.parentElement;
+    const w = panel.clientWidth  - 32;
+    const h = panel.clientHeight - 90;
+    c.width  = Math.max(60, w);
+    c.height = Math.max(40, h);
+  });
+}
+window.addEventListener('resize', resize);
+
+/* ── LOAD CONFIG ── */
+const cfg   = GenesisState.loadConfig() ?? { count: 20 };
+const COUNT = Math.max(5, Math.min(120, cfg.count || 20));
+
+/* ── TOAST ── */
+function showToast(type, msg) {
+  const el = document.createElement('div');
+  el.className = `toast-item ${type}`;
+  el.textContent = msg;
+  const box = document.getElementById('toasts');
+  box.insertBefore(el, box.firstChild);
+  setTimeout(() => el.remove(), 4000);
+  while (box.children.length > 5) box.removeChild(box.lastChild);
+}
+
+/* ── SELECTED ORGANISM ── */
+let selectedOrg  = null;
+let selectedOrgId = -1;
+
+function onOrganismClick(org) {
+  selectedOrg   = org;
+  selectedOrgId = org.id;
+  _updateInfoPanel(org);
+  document.getElementById('org-info-panel').classList.add('visible');
+  document.getElementById('tab-org').style.display = '';
+  document.getElementById('tab-org-num').textContent = org.id;
+}
+
+function onPhyloNodeClick(id) {
+  selectedOrgId = id;
+  document.getElementById('tab-org').style.display = '';
+  document.getElementById('tab-org-num').textContent = id;
+  switchTab('eco');
+  openSelectedOrganism();
+}
+
+function closeInfoPanel() {
+  document.getElementById('org-info-panel').classList.remove('visible');
+}
+
+function _updateInfoPanel(org) {
+  document.getElementById('oip-name').textContent = `ORGANISM #${org.id} — GEN ${org.generation}`;
+  document.getElementById('oip-name').style.color = org.colorGlow;
+
+  /* mini swatch */
+  const sc  = document.getElementById('oip-swatch').getContext('2d');
+  const sw  = 66, sh = 66;
+  sc.clearRect(0,0,sw,sh);
+  sc.shadowBlur=12; sc.shadowColor=org.colorGlow;
+  const g=sc.createRadialGradient(sw/2,sh/2,0,sw/2,sh/2,sw/2);
+  g.addColorStop(0,`hsla(${org.traits.hue},100%,65%,0.9)`);
+  g.addColorStop(1,`hsla(${org.traits.hue},70%,25%,0.1)`);
+  sc.fillStyle=g;
+  sc.beginPath(); sc.arc(sw/2,sh/2,sw/2-2,0,Math.PI*2); sc.fill();
+  sc.strokeStyle=org.colorGlow; sc.lineWidth=1.5;
+  sc.stroke();
+  document.getElementById('oip-swatch').style.borderColor=org.colorGlow;
+
+  const stats = [
+    { label:'ENERGY',    val:(org.energy*100).toFixed(0)+'%',   col:org.energy>0.5?'#00ff88':'#ff3355' },
+    { label:'KILLS',     val:org.kills,       col:'#ffaa00' },
+    { label:'OFFSPRING', val:org.offspring,   col:'#ff00cc' },
+    { label:'AGE',       val:(org.age/60).toFixed(0)+'s', col:'#00f5ff' },
+    { label:'SPEED',     val:(org.traits.speed*100).toFixed(0)+'%',     col:'#ffffff' },
+    { label:'AGGRESSION',val:(org.traits.aggression*100).toFixed(0)+'%',col:'#ff6644' },
+  ];
+  const box = document.getElementById('oip-stats');
+  box.innerHTML = stats.map(s=>`
+    <div class="oip-stat">
+      <div class="oip-stat-label">${s.label}</div>
+      <div class="oip-stat-val" style="color:${s.col};text-shadow:0 0 8px ${s.col}">${s.val}</div>
+    </div>`).join('');
+}
+
+function openSelectedOrganism() {
+  if (selectedOrgId === -1) return;
+  /* try current state first */
+  const org = EcoSim.getAll().find(o => o.id === selectedOrgId);
+  if (org) {
+    GenesisState.saveOrganism(org);
+  } else {
+    /* fallback: build a synthetic organism from the phylo node */
+    const node = EcoSim.getPhylo().nodes.get(selectedOrgId);
+    if (!node) return;
+    const synth = {
+      id: node.id, parentId: node.parentId, generation: node.gen,
+      birthTick: node.birthTick, deathTick: node.deathTick,
+      traits: node.traits,
+      radius: Organism._traitRadius(node.traits.size),
+      x: 0, y: 0, vx: 0, vy: 0,
+      energy: 0.5, age: (node.deathTick - node.birthTick), maxAge: 2000,
+      alive: node.alive, battery: 0.6,
+      children: [], events: [], kills: 0, offspring: 0, foodEaten: 0,
+      histData: { m:[], r:[], s:[], g:[], p:[], e:[], n:[] },
+      lifeStats: { m:0.5, r:0.5, s:0, g:0.5, p:0.1, e:0.2, n:0.5 },
+      serialise: function() { return {...this, traits:{...this.traits}}; }
+    };
+    GenesisState.saveOrganism(synth);
+  }
+  GenesisState.setSelected(selectedOrgId);
+  window.open(`organism-view.html?id=${selectedOrgId}`, `org_${selectedOrgId}`);
+}
+
+/* ── TAB SWITCHING ── */
+let activeTab = 'eco';
+function switchTab(tab) {
+  activeTab = tab;
+  closeInfoPanel();
+  document.getElementById('tab-eco').classList.toggle('active',   tab==='eco');
+  document.getElementById('tab-phy').classList.toggle('active',   tab==='phy');
+  document.getElementById('tab-stats').classList.toggle('active', tab==='stats');
+  ecoCanvas.style.display    = tab==='eco'   ? 'block' : 'none';
+  phyloCanvas.style.display  = tab==='phy'   ? 'block' : 'none';
+  document.getElementById('stats-canvas-wrap').style.display = tab==='stats' ? 'block' : 'none';
+  if (tab==='phy')   PhyloEngine.resetView();
+  if (tab==='stats') {
+    /* wait one frame so flex layout computes panel dimensions */
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        resizeStatsCanvases();
+        EcoRender.renderGraphs(graphCanvases);
+      });
+    });
+  }
+}
+
+/* ── TOGGLE PAUSE ── */
+function togglePause() {
+  EcoSim.pause();
+  const overlay = document.getElementById('pause-overlay');
+  const status  = document.getElementById('eco-status');
+  if (EcoSim.isPaused()) {
+    overlay.classList.add('visible');
+    status.textContent = 'PAUSED';
+  } else {
+    overlay.classList.remove('visible');
+    status.textContent = 'SIMULATING';
+  }
+}
+
+/* ── TRIGGER EVENT MANUALLY ── */
+function triggerEvent(name) {
+  /* access the sim's event list and fire matching one */
+  showToast('event', `Manual trigger: ${name}`);
+  /* quick hacks for the public-facing buttons */
+  if (name === 'OXYGEN SURGE') {
+    EcoSim.getAlive().forEach(o => { o.energy=Math.min(1,o.energy+0.18); o.battery=Math.min(1,o.battery+0.14); });
+    showToast('event', '💨 OXYGEN SURGE applied');
+  } else if (name === 'EPIDEMIC') {
+    const alive=EcoSim.getAlive();
+    const n=Math.ceil(alive.length*0.3);
+    alive.slice().sort(()=>Math.random()-0.5).slice(0,n).forEach(o=>{ o.energy=Math.max(0.06,o.energy-0.25); });
+    showToast('event', `🦠 EPIDEMIC — ${n} organisms struck`);
+  } else if (name === 'GAMMA RAY BURST') {
+    showToast('event', '☢ GAMMA RAY BURST — mutations amplified');
+  }
+}
+
+/* ── POPULATION MATRIX (dot grid of alive orgs) ── */
+function updatePopMatrix() {
+  const alive = EcoSim.getAlive();
+  const box   = document.getElementById('pop-matrix');
+  if (!box) return;
+  const maxShow = 60;
+  const orgs = alive.slice(0, maxShow);
+  box.innerHTML = orgs.map(o=>`<span style="display:inline-block;width:14px;height:14px;border-radius:50%;background:hsl(${o.traits.hue},80%,55%);box-shadow:0 0 6px hsl(${o.traits.hue},100%,60%);margin:2px;opacity:${0.5+o.energy*0.5};vertical-align:middle" title="#${o.id}"></span>`).join('');
+  if (alive.length > maxShow) box.innerHTML += `<span style="font-size:11px;opacity:0.6;margin-left:6px"> +${alive.length-maxShow} more</span>`;
+}
+
+/* ── EVENT LOG UI ── */
+let lastLogLen = 0;
+function updateEventLog() {
+  const log = EcoSim.getLog();
+  if (log.length === lastLogLen) return;
+  lastLogLen = log.length;
+
+  const box = document.getElementById('event-log-box');
+  box.innerHTML = log.slice(0, 30).map(e => {
+    const cls = e.cssClass || 'system';
+    return `<div class="event-entry ${cls}">
+      <span class="etime">[${e.timeStr}]</span>
+      <span class="etag ${cls}">${e.type}</span>
+      ${e.msg}
+    </div>`;
+  }).join('');
+}
+
+/* ── GRAPH CANVASES MAP ── */
+const graphCanvases = {};
+['g-pop','g-gen','g-en','g-div','g-birth','g-death'].forEach(id => {
+  graphCanvases[id] = document.getElementById(id);
+});
+
+/* ── HEADER HUD UPDATE ── */
+function updateHUD() {
+  const alive = EcoSim.getAlive();
+  const tick  = EcoSim.getTick();
+  const hist  = EcoSim.getHistory();
+
+  document.getElementById('hpop').textContent    = alive.length;
+  document.getElementById('htick').textContent   = tick;
+  document.getElementById('hgen').textContent    = hist.avgGen.length ? hist.avgGen[hist.avgGen.length-1].toFixed(1) : '0';
+  document.getElementById('hevents').textContent = EcoSim.getLog().length;
+}
+
+/* ── MAIN LOOP ── */
+let frame = 0;
+function loop() {
+  try {
+    frame++;
+    EcoSim.tick();
+
+    if (activeTab === 'eco') {
+      EcoRender.render(EcoSim.getTick());
+      if (selectedOrg && selectedOrg.alive) _updateInfoPanel(selectedOrg);
+    } else if (activeTab === 'phy') {
+      PhyloEngine.render();
+    } else if (activeTab === 'stats') {
+      EcoRender.renderGraphs(graphCanvases);
+    }
+
+    if (frame % 8  === 0) updateHUD();
+    if (frame % 15 === 0) updateEventLog();
+    if (frame % 30 === 0) updatePopMatrix();
+
+    /* AI ecosystem narrator: first observation at 5s, then every ~25s */
+    if (frame === 300 || (frame > 300 && frame % 1500 === 0)) aiNarrate();
+
+    if (frame % 300 === 0) GenesisState.saveEcoSnapshot(EcoSim.serialise());
+  } catch(e) {
+    console.error('Loop error (continuing):', e);
+  }
+  requestAnimationFrame(loop);
+}
+
+setTimeout(() => {
+  resize();
+  EcoRender.init(ecoCanvas, onOrganismClick);
+  PhyloEngine.init(phyloCanvas, onPhyloNodeClick);
+  EcoSim.init(COUNT, ecoCanvas.width, ecoCanvas.height, showToast);
+  showToast('system', `Ecosystem online · ${COUNT} organisms seeded`);
+  /* honor ?tab=phy or ?tab=stats from organism-view back button */
+  const startTab = new URLSearchParams(location.search).get('tab');
+  if (startTab === 'phy' || startTab === 'stats') switchTab(startTab);
+  loop();
+}, 150);
+</script>
+</body>
+</html>
